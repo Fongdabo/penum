@@ -54,7 +54,7 @@ function mxData(m){const p=mxPj(m),Qs=mxQs(m),R={p,Qs,kind:mxKind(m),inn:mxIn(m)
 function mxBox(m){if(!m.pj&&!m.q)return `<div class="mx-none hint">เลือก <b>โครงการ / งานตามใบเสนอราคา</b> ด้านบน แล้วข้อมูลของงาน (ใบเสนอราคา งวดงาน รายงานหน้างาน แฟ้มเอกสาร เรื่องค้าง) จะขึ้นที่นี่</div>`;
   const D=mxData(m),p=D.p,off=!!S.mxOff;
   const hide=!D.inn?`<span class="pill ${D.kind==='cust'?'warn':''}" title="ประชุมภายในบริษัทเท่านั้นที่แสดงต้นทุน กำไร และใบสั่งซื้อผู้ขาย">ซ่อนต้นทุนและกำไร${D.money?'':' และราคาขาย'}</span>`:'<span class="pill">ภายใน: แสดงต้นทุนและกำไร</span>';
-  const head=`<div class="mx-h"><b>ข้อมูลงานที่ประชุม</b><span class="hint">${esc(mtWorkName(m))}</span>${hide}<span class="sp"></span>
+  const head=`<div class="mx-h"><b>ข้อมูลงานที่ประชุม</b><span class="hint">${esc(mtWorkName(m))}${custName(m.cust)?' · ผู้ว่าจ้าง: '+esc(custName(m.cust)):''}</span>${hide}<span class="sp"></span>
     <button type="button" class="btn ghost sm" data-a="mxTog">${off?'แสดง ▾':'ย่อ ▴'}</button></div>`;
   if(off)return `<div class="mx">${head}</div>`;
   const B=[],box=(t,body,btn='')=>B.push(`<div class="mx-b"><div class="mx-t"><b>${t}</b><span class="sp"></span>${btn}</div>${body}</div>`);
@@ -63,7 +63,8 @@ function mxBox(m){if(!m.pj&&!m.q)return `<div class="mx-none hint">เลือ�
   B.push(mxFiles(m,D));
   // 1 the job
   if(p){const I=p.info||{},K=D.k;
-    box('โครงการ',`<dl class="mx-dl"><dt>ลูกค้า</dt><dd>${esc(custName(I.cust)||I.client||'–')}</dd>${I.site?`<dt>สถานที่</dt><dd>${esc(I.site)}</dd>`:''}
+    const own=mxOwnerName(p);
+    box('โครงการ',`<dl class="mx-dl"><dt>ผู้ว่าจ้าง (ลูกค้า)</dt><dd>${esc(mxHirer(p)||'–')}</dd>${own?`<dt>เจ้าของงาน</dt><dd>${esc(own)}</dd>`:''}${I.site?`<dt>สถานที่</dt><dd>${esc(I.site)}</dd>`:''}
       <dt>ระยะเวลา</dt><dd>${thD(I.start)} – ${thD(I.finish)}</dd>
       ${K&&D.money?`<dt>มูลค่าสัญญา</dt><dd>${K.C.total?fmt(K.C.total)+' บาท':'<span class="muted">ยังไม่ได้ใส่ในข้อมูลโครงการ</span>'}</dd>`:''}
       ${K&&!(p.tasks||[]).length?`<dt>ความคืบหน้า</dt><dd><span class="muted">ยังไม่มีแผนงาน</span></dd>`:''}${K&&(p.tasks||[]).length?`<dt>ความคืบหน้า</dt><dd><span class="mx-bar"><i style="width:${Math.min(100,Math.max(0,K.act)).toFixed(1)}%"></i><s style="left:${Math.min(100,Math.max(0,K.plan)).toFixed(1)}%"></s></span>
@@ -164,7 +165,7 @@ function mxMoveQ(){((DB.co&&DB.co.quotes)||[]).forEach(Q=>{if(!Q||!Array.isArray
 
 // ---- the facts for the AI summary (same hiding as the panel) ----
 function mxText(m){if(!m.pj&&!m.q)return '';let D;try{D=mxData(m)}catch(e){return ''}const p=D.p,T=[];
-  if(p){const I=p.info||{},K=D.k;T.push(`โครงการ: ${p.name||''}${custName(I.cust)?' · ลูกค้า '+custName(I.cust):''}${I.site?' · '+I.site:''} · ${I.start||''} ถึง ${I.finish||''}`);
+  if(p){const I=p.info||{},K=D.k;T.push(`โครงการ: ${p.name||''}${mxHirer(p)?' · ผู้ว่าจ้าง (ลูกค้าของเรา) '+mxHirer(p):''}${mxOwnerName(p)?' · เจ้าของงาน '+mxOwnerName(p):''}${I.site?' · '+I.site:''} · ${I.start||''} ถึง ${I.finish||''}`);
     if(K)T.push(`ความคืบหน้า: จริง ${fmt(K.act,1)}% แผน ${fmt(K.plan,1)}%${D.money?` · มูลค่าสัญญา ${fmt(K.C.total)} บาท · เบิกแล้ว ${fmt(K.billed)} รับเงินแล้ว ${fmt(K.recv)}`:''}`);
     if(D.inn&&D.cost&&D.cost.bud)T.push(`ต้นทุน (ภายใน): งบ ${fmt(D.cost.bud)} ใช้ไป ${fmt(D.cost.com)}`)}
   D.quotes.forEach(r=>T.push(`ใบเสนอราคา ${r.Q.no||''} ${r.rev} ${r.Q.title||''} · ${r.st}${D.money?' · '+fmt(r.grand)+' บาทรวม VAT':''}${D.inn&&r.net?' · กำไร '+fmt((r.net-r.cost)*100/r.net,1)+'%':''}`));
@@ -282,3 +283,32 @@ document.addEventListener('change',e=>{if(e.target.id!=='mtWork'||e.target.value
 {const f=mtWorkOpts;mtWorkOpts=function(m){const h=f(m),Q=CO().quotes||[];
   return h.replace(/<option value="p:([^"]+)"([^>]*)>([^<]*)<\/option>/g,(all,id,at,tx)=>{const nos=[...new Set(Q.filter(q=>q.pj===id&&q.no).map(q=>q.no))];
     return nos.length?`<option value="p:${id}"${at}>${esc(nos.join(', '))} · ${tx}</option>`:all})}}
+
+// ---- 4.99.92 customer vs job owner (user 2026-11-29: "ลูกค้า/โครงการ ยังมั่วอยู่")
+// ผู้ว่าจ้าง = who hires us (the customer, e.g. a main contractor); เจ้าของงาน = whose building (the project name before " - ", or info.client)
+const mxHirer=p=>{const I=p&&p.info||{};if(I.cust)return custName(I.cust);const Q=(CO().quotes||[]).find(q=>q.pj===p.id&&q.cust);return Q?custName(Q.cust):I.client||''};
+function mxOwnerName(p){const I=p&&p.info||{},h=String(mxHirer(p)||'').trim();let o='';
+  if(typeof pjSplit==='function'){const sp=pjSplit(p);if(sp.job)o=sp.base}
+  if(!o&&I.client&&String(I.client).trim()!==h)o=String(I.client).trim();
+  return o&&o!==h?o:''}
+// the customer a job belongs to (project: its customer, else a quotation of it; quotation: its customer)
+function mxJobCust(m){const p=mxPj(m);if(p){const I=p.info||{};if(I.cust)return I.cust;const Q=(CO().quotes||[]).find(q=>q.pj===p.id&&q.cust);return Q?Q.cust:''}const Q=mtQ(m);return Q&&Q.cust||''}
+const mxJobOk=(m,cid)=>{if(!m.pj&&!m.q)return true;const p=mxPj(m);if(p)return mxOfCust(p,cid);const Q=mtQ(m);return !Q||!Q.cust||Q.cust===cid};
+// a new customer drops a job of another customer
+HOOK.push((path,v)=>{const r=/^co\.mtgs\.([^.]+)\.cust$/.exec(path);if(!r)return;const m=mtGet(r[1]);if(!m)return;S.mtAllW=false;
+  if(v&&!mxJobOk(m,v)){const nm=mtWorkName(m);m.pj='';m.q='';toast(`เอา “${mxCut(nm,40)}” ออก เพราะเป็นงานของลูกค้าอื่น เลือกงานของ ${custName(v)} ใหม่`)}});
+// a job of another customer (picked with แสดงงานของลูกค้าอื่นด้วย) brings its customer along
+document.addEventListener('change',e=>{if(e.target.id!=='mtWork'||e.target.value==='*')return;const m=mtGet(e.target.dataset.id);if(!m)return;
+  const c=mxJobCust(m);if(c&&c!==m.cust){m.cust=c;S.mtAllW=false;save();render();toast(`ลูกค้าเปลี่ยนเป็น ${custName(c)} ตามงานที่เลือก`)}});
+// labels say whose jobs are listed; a pick that is not this customer's sits in its own group
+{const f=mtWorkOpts;mtWorkOpts=function(m){let h=f(m);if(!m.cust||S.mtAllW)return h;const nm=esc(mxCut(custName(m.cust),40));
+  h=h.replace('<optgroup label="โครงการ">',`<optgroup label="โครงการของ ${nm}">`).replace('<optgroup label="งานตามใบเสนอราคา (ยังไม่เป็นโครงการ)">',`<optgroup label="ใบเสนอราคาของ ${nm} (ยังไม่เป็นโครงการ)">`);
+  if((m.pj||m.q)&&!mxJobOk(m,m.cust)){const v=m.pj?'p:'+m.pj:'q:'+m.q,re=new RegExp(`<option value="${v}"[^>]*>[^<]*</option>`),o=h.match(re);
+    if(o){h=h.replace(o[0],'').replace(/<optgroup label="[^"]*"><\/optgroup>/g,'');h=h.replace('</option>',`</option><optgroup label="ที่เลือกไว้ (ลูกค้าอื่น: ${esc(mxCut(custName(mxJobCust(m))||'ไม่ระบุ',30))})">${o[0]}</optgroup>`)}}
+  return h}}
+// customer first, then its jobs
+{const f=mtOne;mtOne=function(m){let h=f(m);const b=`co.mtgs.${m.id}`;
+  const cs=h.indexOf(`<label>ลูกค้า<select data-p="${b}.cust">`),ce=cs<0?-1:h.indexOf('</label>',cs)+8,ws=h.indexOf('<label>โครงการ / งานตามใบเสนอราคา<select id="mtWork"');
+  if(cs<0||ws<0||ws>cs)return h;
+  const cust=h.slice(cs,ce).replace('<label>ลูกค้า<select','<label>ลูกค้า (ผู้ว่าจ้าง)<select');h=h.slice(0,cs)+h.slice(ce);
+  return h.slice(0,ws)+cust+h.slice(ws).replace('<label>โครงการ / งานตามใบเสนอราคา<select id="mtWork"',`<label>${m.cust?'โครงการ / งาน ของลูกค้านี้':'โครงการ / งานตามใบเสนอราคา'}<select id="mtWork"`)}}
