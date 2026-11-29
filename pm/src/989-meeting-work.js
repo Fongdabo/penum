@@ -244,3 +244,16 @@ ACT.mxLogoDel=b=>{const c=(CO().customers||[]).find(x=>x.id===b.dataset.c);if(c&
   // say who wrote it, since the letterhead is not ours
   return h.replace('<p class="ft">',`<p class="ft">จัดทำโดย ${esc(C.name||'')} · `)}}
 document.head.insertAdjacentHTML('beforeend','<style>.mx-lhn{grid-column:span 2;display:flex;align-items:center;min-height:36px}.mx-lhl{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.mx-lhl img{max-height:34px;max-width:120px;border:1px solid var(--line,#dde3e6);border-radius:4px;padding:2px;background:#fff}@media (max-width:700px){.mx-lhn{grid-column:auto}}</style>');
+
+// ---- 4.99.88 the โครงการ / งาน list follows the customer picked (user 2026-11-29: "เลือกลูกค้าแล้ว ทำไมโครงการกับงานขึ้นมาหมดเลย")
+// a project belongs to the customer by P.info.cust, by a quotation of it for that customer, or by the client name; "*" shows every job
+function mxOfCust(p,cid){const I=p.info||{};if(I.cust)return I.cust===cid;const nm=custName(cid);
+  return (CO().quotes||[]).some(q=>q.pj===p.id&&q.cust===cid)||(!!nm&&!!I.client&&String(I.client).trim()===nm.trim())}
+{const f=mtWorkOpts;mtWorkOpts=function(m){const h=f(m);if(!m.cust||S.mtAllW)return h+(m.cust?'<option value="*">– แสดงเฉพาะงานของลูกค้านี้</option>':'');
+  const keepP=new Set(projects().filter(p=>mxOfCust(p,m.cust)||p.id===m.pj).map(p=>'p:'+p.id)),keepQ=new Set((CO().quotes||[]).filter(q=>q.cust===m.cust||q.id===m.q).map(q=>'q:'+q.id));
+  const d=document.createElement('select');d.innerHTML=h;let n=0;
+  d.querySelectorAll('option').forEach(o=>{const v=o.value;if(!v)return;if(v.startsWith('p:')?keepP.has(v):keepQ.has(v))n++;else o.remove()});
+  d.querySelectorAll('optgroup').forEach(g=>{if(!g.children.length)g.remove()});
+  const nm=custName(m.cust);
+  return d.innerHTML+(n?'':`<option value="" disabled>ยังไม่มีโครงการหรือใบเสนอราคาของ ${esc(nm)}</option>`)+`<option value="*">+ แสดงงานของลูกค้าอื่นด้วย</option>`}}
+document.addEventListener('change',e=>{if(e.target.id!=='mtWork'||e.target.value!=='*')return;e.stopImmediatePropagation();S.mtAllW=!S.mtAllW;render()},true);
