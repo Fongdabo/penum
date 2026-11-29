@@ -92,12 +92,16 @@ ACT.pdcImport=()=>{const fi=$('#fileIn');fi.accept='.penfiles,.json';fi.multiple
     try{J=JSON.parse(await file.text())}catch(e){toast('ไฟล์นี้ไม่ใช่ชุดเอกสาร PENUM');return}
     if(!J||J.fmt!=='penum-pfiles'||!Array.isArray(J.docs)){toast('ไฟล์นี้ไม่ใช่ชุดเอกสาร PENUM');return}
     if(J.pjName&&P.id!==J.pj&&!confirm(`ชุดเอกสารนี้ทำไว้สำหรับโครงการ\n“${J.pjName}”\n\nแต่ตอนนี้เปิดโครงการ\n“${P.name}”\n\nนำเข้าที่โครงการนี้ต่อไหม?`))return;
-    const L=pdcL(),have=new Set(L.map(d=>d.id));let nd=0,nf=0;
+    const {nd,nf}=await pdcMerge(J,P);
+    S.pdcc='all';S.pdcq='';save();render();toast(nd?`นำเข้า ${nd} เอกสาร (${nf} ไฟล์) แล้ว`:'เอกสารชุดนี้อยู่ในโครงการนี้ครบแล้ว')};fi.click()};
+// one set (.penfiles) into one project's แฟ้มเอกสาร; also used by กล่องรับเอกสาร (989-project-inbox) for sets sent by Claude
+async function pdcMerge(J,pj){if(!Array.isArray(pj.pfiles))pj.pfiles=[];
+    const L=pj.pfiles,have=new Set(L.map(d=>d.id));let nd=0,nf=0;
     // 4.99.91: a newer set (other file keys) replaces the document; the same set is skipped
     for(const d of J.docs){if(!d||!d.id)continue;if(have.has(d.id)){const o=L.find(y=>y.id===d.id);if((o.files||[]).map(f=>f.k).join('|')===(d.files||[]).map(f=>f.k).join('|'))continue;L.splice(L.indexOf(o),1)}const x={id:d.id,cat:PDCAT.some(c=>c[0]===d.cat)?d.cat:'oth',name:String(d.name||''),rev:d.rev==null?'':String(d.rev),date:d.date||'',by:d.by||'',note:d.note||'',files:[]};
       for(const f of d.files||[]){const v=J.data&&J.data[f.k];if(!f.k||!v)continue;try{await IDB.put(f.k,v);phCache[f.k]=v;x.files.push({k:f.k,name:f.name,type:f.type||'',size:f.size||0});nf++}catch(e){console.warn('pdcImport',f.name,e)}}
       L.push(x);nd++}
-    S.pdcc='all';S.pdcq='';save();render();toast(nd?`นำเข้า ${nd} เอกสาร (${nf} ไฟล์) แล้ว`:'เอกสารชุดนี้อยู่ในโครงการนี้ครบแล้ว')};fi.click()};
+    return {nd,nf}}
 
 // "/" search: the open project's documents come after the pages
 {const f=sbFind;sbFind=function(q){const R=f(q);if(!P||!pdcNorm(q).trim())return R;const base=sbIndex().find(x=>x.pg[0]==='pj'&&x.pg[1]==='docs');if(!base)return R;
