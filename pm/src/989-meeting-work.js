@@ -245,7 +245,7 @@ ACT.mxLogoDel=b=>{const c=(CO().customers||[]).find(x=>x.id===b.dataset.c);if(c&
   return h.replace('<p class="ft">',`<p class="ft">จัดทำโดย ${esc(C.name||'')} · `)}}
 document.head.insertAdjacentHTML('beforeend','<style>.mx-lhn{grid-column:span 2;display:flex;align-items:center;min-height:36px}.mx-lhl{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.mx-lhl img{max-height:34px;max-width:120px;border:1px solid var(--line,#dde3e6);border-radius:4px;padding:2px;background:#fff}@media (max-width:700px){.mx-lhn{grid-column:auto}}</style>');
 
-// ---- 4.99.87 the โครงการ / งาน list follows the customer picked (user 2026-11-29: "เลือกลูกค้าแล้ว ทำไมโครงการกับงานขึ้นมาหมดเลย")
+// ---- 4.99.88 the โครงการ / งาน list follows the customer picked (user 2026-11-29: "เลือกลูกค้าแล้ว ทำไมโครงการกับงานขึ้นมาหมดเลย")
 // a project belongs to the customer by P.info.cust, by a quotation of it for that customer, or by the client name; "*" shows every job
 function mxOfCust(p,cid){const I=p.info||{};if(I.cust)return I.cust===cid;const nm=custName(cid);
   return (CO().quotes||[]).some(q=>q.pj===p.id&&q.cust===cid)||(!!nm&&!!I.client&&String(I.client).trim()===nm.trim())}
