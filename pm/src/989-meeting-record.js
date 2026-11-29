@@ -70,7 +70,7 @@ function mtSetupCard(){const v=MTI.v,ok=v&&v.tx&&v.sum&&v.sql&&v.use&&v.use.memb
     <div class="row" style="gap:6px;flex-wrap:wrap"><a class="btn sm" href="${MTGUIDE}" target="_blank" rel="noopener">คู่มือตั้งค่าทีละขั้น (ผู้ดูแลระบบ ทำครั้งเดียว)</a><button type="button" class="btn sm" data-a="mtInfo">ตรวจอีกครั้ง</button></div></section>`}
 ACT.mtInfo=()=>{MTI.at=0;MTI.v=null;MTI.err='';render();mtInfo(true)};
 document.addEventListener('change',e=>{if(e.target.id==='mtF'){S.mtF=e.target.value;render()}});
-ACT.mtNew=()=>{const L=mtL(),m=Object.assign({id:uid()},NEW.mtgs(L));L.push(m);S.sel.mtg=m.id;save();render();setTimeout(()=>{const e=$('#mtOne');if(e)e.scrollIntoView({block:'start'})},60)};
+ACT.mtNew=b=>{if(b&&b.dataset&&b.dataset.pj){ACT.mtNewPj(b);return}const L=mtL(),m=Object.assign({id:uid()},NEW.mtgs(L));L.push(m);S.sel.mtg=m.id;save();render();setTimeout(()=>{const e=$('#mtOne');if(e)e.scrollIntoView({block:'start'})},60)};
 
 function mtOne(m){const C=CO(),b=`co.mtgs.${m.id}`,st=mtSt(m),rec=st==='rec',busy=MT.busy===m.id,has=(m.parts||[]).length>0;
   const f=(k,l,o={})=>`<label class="${o.cls||''}">${l}<input${o.type?` type="${o.type}"`:''} data-p="${b}.${k}" value="${esc(m[k]??'')}"${o.ph?` placeholder="${esc(o.ph)}"`:''}></label>`;
