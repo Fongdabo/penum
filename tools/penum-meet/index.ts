@@ -1,4 +1,4 @@
-// PENUM PM บันทึกประชุม (PM 4.99.68): Supabase Edge Function "penum-meet".
+// PENUM PM บันทึกประชุม (PM 4.99.83): Supabase Edge Function "penum-meet".
 // The page records the meeting in parts of up to 10 minutes and sends them here one by one:
 //   op "tx"   (multipart form: file, company, sec, prompt) → OpenAI speech-to-text → { text, sec, usd }
 //   op "sum"  (JSON: company, tx, meta)                      → Claude writes the minutes (MOM) → { mom, usd }

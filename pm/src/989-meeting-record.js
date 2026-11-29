@@ -1,4 +1,4 @@
-/* ---------- 4.99.68 บันทึกประชุม: อัดเสียงประชุม ถอดความ และสรุปเป็น MOM ----------
+/* ---------- 4.99.83 บันทึกประชุม: อัดเสียงประชุม ถอดความ และสรุปเป็น MOM ----------
    User (2026-11-29): "อยากทำโปรแกรมเก็บข้อมูลเวลาประชุมโดยทำเหมือนให้คุณเข้าประชุมด้วยและสรุปให้ผม" … "ให้เริ่มส่วนนี้ได้เลย".
    A company page (CO().mtgs, menu โครงการ and ขาย › บันทึกประชุม). Each meeting: details (project, customer, who, agenda),
    a consent tick before recording, then the browser records the microphone in parts of 10 minutes (IndexedDB 'mtga-…',

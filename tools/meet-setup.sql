@@ -1,4 +1,4 @@
--- PENUM PM บันทึกประชุม (PM 4.99.68): who may use the Edge Function "penum-meet" and how much each month.
+-- PENUM PM บันทึกประชุม (PM 4.99.83): who may use the Edge Function "penum-meet" and how much each month.
 -- Paste all of this into Supabase › SQL Editor › New query, then press Run. Safe to run again.
 -- The API keys are NOT here: they are Edge Function secrets OPENAI_API_KEY (speech-to-text) and ANTHROPIC_API_KEY (summary).
 -- Only devices signed in to a PENUM cloud company (pm_members, tools/pm-cloud-setup.sql) may use it, unless need_member is false.

@@ -484,7 +484,7 @@ HOOK.push((p,v)=>{const m=p.match(/^co\.quotes\.([^.]+)\.eqSep$/);if(!m||!v)retu
   return h.replace('<span>เงื่อนไขการชำระเงิน (งวดเงิน)</span><small>','<span>งวดเงิน ค่าติดตั้ง วัสดุ และค่าแรง</span><small>หัก ณ ที่จ่าย 3% · คิดจากยอดค่าติดตั้ง · ')}}
 {const f=ACT.qWon;ACT.qWon=b=>{const Q=CO().quotes.find(q=>q.id===b.dataset.id),had=Q&&Q.pj&&DB.projects[Q.pj];f(b);
   if(!Q||had||!Q.eqSep||qmMa(Q)||!(Q.qpayE||[]).length||!(Q.qpay||[]).length)return;const p=Q.pj&&DB.projects[Q.pj],P=qmParts(Q);if(!p||!P)return;
-  const a=qCalc(P[0]).net,s=qCalc(P[1]).net,w=a+s>0?a/(a+s):0,ws=Q.whtB==='none'?0:Math.round(3*qmWhtShare(P[1])*1000)/1000,r=v=>Math.round(v*1000)/1000;
+  const a=qCalc(P[0]).net,s=qCalc(P[1]).net,w=a+s>0?a/(a+s):0,ws=Q.whtB==='none'?0:Math.round(3*qmWhtShare(P[1])*1000)/1000,r=v=>Math.round(v*1e6)/1e6;
   p.inst=[...Q.qpayE.map(x=>({id:uid(),no:'E'+x.no,desc:'ค่าเครื่อง: '+(x.desc||''),pct:r(n(x.pct)*w),wp:0,task:'',date:''})),
     ...Q.qpay.map(x=>({id:uid(),no:'S'+x.no,desc:'ค่าติดตั้ง: '+(x.desc||''),pct:r(n(x.pct)*(1-w)),wp:ws,task:'',date:''}))];p.info.billMode='pct';save();
   toast(`งวดของโครงการ: ค่าเครื่อง ${Q.qpayE.length} งวด (ไม่หัก ณ ที่จ่าย) + ค่าติดตั้ง ${Q.qpay.length} งวด (หัก ${fmtq(ws)}%)`)}}
@@ -526,7 +526,7 @@ HOOK.push(p=>{const m=p.match(/^co\.quotes\.([^.]+)\.disc$/);if(!m)return;const 
   if(n(W.i))p.war.push({id:uid(),item:'รับประกันผลงานติดตั้ง',vendor:co,start:st,months:n(W.i),note:'นับจากวันส่งมอบงาน (ตามใบเสนอราคา '+(Q.no||'')+')'});
   if(hasE&&n(W.ep))p.war.push({id:uid(),item:'รับประกันตัวเครื่อง: อะไหล่',vendor:'',start:st,months:n(W.ep),note:'ตามเงื่อนไขผู้ผลิต'});
   if(hasE&&n(W.ec))p.war.push({id:uid(),item:'รับประกันคอมเพรสเซอร์',vendor:'',start:st,months:n(W.ec),note:'ตามเงื่อนไขผู้ผลิต'});
-  const I=p.inst||[],ret=W.m?n(W.ret):0,sub=I.filter(x=>!(Q.eqSep&&!W.e&&/^E/.test(String(x.no||'')))),r=v=>Math.round(v*1000)/1000;
+  const I=p.inst||[],ret=W.m?n(W.ret):0,sub=I.filter(x=>!(Q.eqSep&&!W.e&&/^E/.test(String(x.no||'')))),r=v=>Math.round(v*1e6)/1e6;
   I.forEach(x=>{x.rp=0;delete x.rx});if(ret&&sub.length){if(W.m==='last')sub[sub.length-1].rx=r(ret*sum(sub,x=>n(x.pct))/100);else sub.forEach(x=>x.rp=ret)}
   p.info.ret=I.length?0:ret;save();render()}}
 // a claim on an งวด with its own retention deducts that, in place of the project's one rate
