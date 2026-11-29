@@ -98,18 +98,37 @@ function mxBox(m){if(!m.pj&&!m.q)return `<div class="mx-none hint">เลือ�
   return `<div class="mx">${head}<div class="mx-g">${B.join('')}</div></div>`}
 function mxBills(D){return `<table class="mx-tb"><tbody>${D.bills.map(x=>`<tr><td>${esc(x.b.no||'')}</td><td>${thD(x.b.date)}</td><td class="r">${fmt(x.net)}</td><td><span class="pill ${x.b.status==='paid'?'ok':''}">${esc(x.st)}</span></td></tr>`).join('')}</tbody></table>`}
 function mxFiles(m,D){const O=D.own;if(!O)return '';const L=D.docs.filter(d=>(d.files||[]).length),cats=typeof PDCAT!=='undefined'?PDCAT:[['oth','อื่น ๆ']];
-  const by=cats.map(([k,l])=>[l,L.filter(d=>(cats.some(c=>c[0]===d.cat)?d.cat:'oth')===k)]).filter(x=>x[1].length);
+  const catOf=d=>cats.some(c=>c[0]===d.cat)?d.cat:'oth';
+  // 4.99.91: the old category select looked like a filter (user: "เลือกนำเสนอ/พรีเซนแล้วไม่ขึ้นเลย"); now chips filter, new files take their category from the name
+  const by=cats.map(([k,l])=>[k,l,L.filter(d=>catOf(d)===k)]).filter(x=>x[2].length),cur=S.mxCat&&by.some(x=>x[0]===S.mxCat)?S.mxCat:'';
   const row=d=>(d.files||[]).map((f,i)=>`<li><span class="mx-ext">${esc(typeof pdcExt==='function'?pdcExt(f):'')}</span>
       <button type="button" class="btn ghost sm mx-fn" data-a="mxOpen" data-o="${O.o}" data-d="${d.id}" data-i="${i}" title="เปิด ${esc(f.name||'')}">${esc(mxCut(d.files.length>1?f.name:(d.name||f.name),60))}</button>
       <small class="muted">${d.rev?'Rev.'+esc(d.rev)+' · ':''}${thD(d.date)}${typeof pdcSize==='function'&&f.size?' · '+pdcSize(f.size):''}</small>
       <button type="button" class="btn ghost sm" data-a="mxOpen" data-dl="1" data-o="${O.o}" data-d="${d.id}" data-i="${i}" title="ดาวน์โหลด" aria-label="ดาวน์โหลด ${esc(f.name||'')}">⤓</button></li>`).join('');
   const where=O.o[0]==='p'?'แฟ้มเอกสารโครงการ':'แฟ้มเอกสารของใบเสนอราคา '+esc(O.x.no||'');
+  const chips=by.length>1?`<div class="mx-chips" role="group" aria-label="กรองตามหมวด"><button type="button" class="mx-chip" data-a="mxCatF" data-c="" aria-pressed="${!cur}">ทั้งหมด <b>${L.length}</b></button>${by.map(([k,l,ds])=>`<button type="button" class="mx-chip" data-a="mxCatF" data-c="${k}" aria-pressed="${cur===k}">${esc(l)} <b>${ds.length}</b></button>`).join('')}</div>`:'';
+  const show=by.filter(x=>!cur||x[0]===cur);
   return `<div class="mx-b mx-f"><div class="mx-t"><b>แฟ้มเอกสาร</b><small class="muted">${where} · ${L.length} เรื่อง</small><span class="sp"></span>
-    <label class="inl"><select id="mxCat" aria-label="หมวดของไฟล์ที่จะเพิ่ม"><option value="">หมวด: ดูจากชื่อไฟล์</option>${cats.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
-    <button type="button" class="btn sm" data-a="mxAdd" data-o="${O.o}">+ เพิ่มไฟล์</button>${O.o[0]==='p'?`<button type="button" class="btn ghost sm" data-a="go" data-m="pj" data-p="${O.x.id}" data-k="docs">แฟ้มทั้งหมด ›</button>`:''}</div>
-    ${by.length?by.map(([l,ds])=>`<div class="mx-c">${esc(l)} <small class="muted">${ds.length}</small></div><ul class="mx-ul mx-fl">${ds.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(row).join('')}</ul>`).join('')
-      :'<p class="hint" style="margin:0">ยังไม่มีไฟล์ กด “+ เพิ่มไฟล์” เพื่อแนบไฟล์พรีเซนต์ แบบ สเปค หรือเอกสารอื่น ไฟล์จะอยู่ในแฟ้มเอกสารของงานนี้ เปิดจากหน้าโครงการได้ด้วย</p>'}</div>`}
-
+    <button type="button" class="btn sm" data-a="mxAdd" data-o="${O.o}">+ เพิ่มไฟล์</button><button type="button" class="btn ghost sm" data-a="mxImport" data-o="${O.o}" title="ไฟล์ .penfiles ที่รวมเอกสารหลายเรื่องไว้ในไฟล์เดียว">นำเข้าชุดเอกสาร…</button>${O.o[0]==='p'?`<button type="button" class="btn ghost sm" data-a="go" data-m="pj" data-p="${O.x.id}" data-k="docs">แฟ้มทั้งหมด ›</button>`:''}</div>
+    ${chips}
+    ${show.length?show.map(([k,l,ds])=>`<div class="mx-c">${esc(l)} <small class="muted">${ds.length}</small></div><ul class="mx-ul mx-fl">${ds.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(row).join('')}</ul>`).join('')
+      :'<p class="hint" style="margin:0">ยังไม่มีไฟล์ในแฟ้มของงานนี้ กด “+ เพิ่มไฟล์” เพื่อแนบไฟล์พรีเซนต์ แบบ สเปค หรือเอกสารอื่น (หมวดตั้งจากชื่อไฟล์ เช่น .pptx เป็นงานนำเสนอ) หรือ “นำเข้าชุดเอกสาร…” ถ้ามีไฟล์ .penfiles ไฟล์จะอยู่ในแฟ้มเอกสารของงานนี้ เปิดจากหน้าโครงการได้ด้วย</p>'}</div>`}
+ACT.mxCatF=b=>{S.mxCat=b.dataset.c||'';render()};
+// นำเข้าชุดเอกสาร (.penfiles) into this job's folder; a document already here is replaced when its files changed (a newer set)
+async function mxImportSet(L,J){const have=new Map(L.map((d,i)=>[d.id,i]));let nd=0,nu=0,nf=0;const cats=typeof PDCAT!=='undefined'?PDCAT:[];
+  for(const d of J.docs){if(!d||!d.id)continue;const old=have.has(d.id)?L[have.get(d.id)]:null;
+    const keys=(d.files||[]).map(f=>f.k).join('|');if(old&&(old.files||[]).map(f=>f.k).join('|')===keys)continue;
+    const x={id:d.id,cat:cats.some(c=>c[0]===d.cat)?d.cat:'oth',name:String(d.name||''),rev:d.rev==null?'':String(d.rev),date:d.date||'',by:d.by||'',note:d.note||'',files:[]};
+    for(const f of d.files||[]){const v=J.data&&J.data[f.k];if(!f.k||!v)continue;try{await IDB.put(f.k,v);phCache[f.k]=v;x.files.push({k:f.k,name:f.name,type:f.type||'',size:f.size||0});nf++}catch(e){console.warn('mxImport',f.name,e)}}
+    if(old){L[have.get(d.id)]=x;nu++}else{L.push(x);nd++}}
+  return {nd,nu,nf}}
+ACT.mxImport=b=>{const o=b.dataset.o,fi=$('#fileIn');if(!fi)return;fi.accept='.penfiles,.json';fi.multiple=false;
+  fi.onchange=async()=>{const file=fi.files[0];fi.value='';fi.accept='';fi.onchange=null;if(!file)return;let J;
+    try{J=JSON.parse(await file.text())}catch(e){toast('ไฟล์นี้ไม่ใช่ชุดเอกสาร PENUM');return}
+    if(!J||J.fmt!=='penum-pfiles'||!Array.isArray(J.docs)){toast('ไฟล์นี้ไม่ใช่ชุดเอกสาร PENUM');return}
+    const x=mxFind(o);if(!x){toast('ไม่พบงานนี้แล้ว');return}toast('กำลังนำเข้า…');
+    const r=await mxImportSet(mxDocs(x),J);S.mxCat='';save();render();
+    toast(r.nd||r.nu?`นำเข้า ${r.nd} เอกสาร${r.nu?` อัปเดต ${r.nu} เอกสาร`:''} (${r.nf} ไฟล์) แล้ว`:'เอกสารชุดนี้อยู่ในแฟ้มของงานนี้ครบแล้ว')};fi.click()};
 // ---- actions ----
 ACT.mxTog=()=>{S.mxOff=!S.mxOff;saveUI();render()};
 ACT.mxQ=b=>{S.sel.quote=b.dataset.id;ACT.go({dataset:{m:'co',k:'sales',s:'quote'}})};
@@ -120,14 +139,14 @@ ACT.mxOpen=async b=>{const x=mxFind(b.dataset.o),d=x&&mxDocs(x).find(y=>y.id===b
   const ty=blob.type||f.type||'';
   if(!b.dataset.dl&&/^(application\/pdf|image\/|text\/plain)/.test(ty)){const u=URL.createObjectURL(blob),w=window.open(u,'_blank');setTimeout(()=>URL.revokeObjectURL(u),60000);if(w)return}
   download(f.name||'file',blob,ty||'application/octet-stream')};
-ACT.mxAdd=b=>{const o=b.dataset.o,fi=$('#fileIn');if(!fi)return;const cs=$('#mxCat'),cat=cs?cs.value:'';fi.accept='';fi.multiple=true;
+ACT.mxAdd=b=>{const o=b.dataset.o,fi=$('#fileIn');if(!fi)return;const cat='';fi.accept='';fi.multiple=true;
   fi.onchange=async()=>{const fs=[...fi.files];fi.value='';fi.multiple=false;if(!fs.length)return;const x=mxFind(o);if(!x){toast('ไม่พบงานนี้แล้ว');return}const L=mxDocs(x);let k0=0;
     for(const file of fs){if(file.size>25e6){toast(`${file.name} ใหญ่เกิน 25 MB ข้ามไฟล์นี้`);continue}
       try{const v=await pdcRead(file),k='pf-'+uid();await IDB.put(k,v);phCache[k]=v;
         L.push({id:uid(),cat:cat||pdcGuess(file.name),name:file.name.replace(/\.[a-z0-9]+$/i,'').replace(/[-_]+/g,' ').trim(),rev:'',date:today(),by:(me()||{}).name||'',note:'',
           files:[{k,name:file.name,type:file.type||'',size:file.size}]});k0++}
       catch(err){console.warn('mxAdd',file.name,err);toast(`แนบ ${file.name} ไม่ได้`)}}
-    if(k0){save();render();toast(`เพิ่ม ${k0} ไฟล์ในแฟ้มเอกสารของงานนี้แล้ว`)}};fi.click()};
+    if(k0){S.mxCat='';save();render();toast(`เพิ่ม ${k0} ไฟล์ในแฟ้มเอกสารของงานนี้แล้ว หมวดตั้งจากชื่อไฟล์ แก้ได้ที่ แฟ้มทั้งหมด`)}};fi.click()};
 // a quotation's files move into the project once it becomes one
 function mxMoveQ(){((DB.co&&DB.co.quotes)||[]).forEach(Q=>{if(!Q||!Array.isArray(Q.pfiles)||!Q.pfiles.length)return;const p=Q.pj&&DB.projects[Q.pj];if(!p)return;
   const L=mxDocs(p);Q.pfiles.forEach(d=>{if(!L.some(x=>x.id===d.id))L.push(d)});Q.pfiles=[]})}
@@ -208,6 +227,7 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .mx-iss{color:var(--warn-c,#b45309)}.mx-o+.mx-o{margin-top:6px;border-top:1px dashed var(--line);padding-top:4px}
 .mx-c{font-weight:600;font-size:12.5px;margin:6px 0 2px;color:var(--muted)}
 .mx-ext{font-size:10.5px;font-weight:700;border:1px solid var(--line);border-radius:4px;padding:0 4px;min-width:30px;text-align:center}
+.mx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}.mx-chip{font:inherit;font-size:12.5px;padding:3px 10px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}.mx-chip b{font-weight:600;color:var(--muted);margin-left:2px}.mx-chip[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .mx-fn{text-align:left;max-width:100%;white-space:normal}.mx-ck{display:inline;font-weight:400}.mx-none{margin:10px 0}
 .mx-k{font-weight:600}.mx-k-cust{background:var(--warn-soft,#fff4dc);color:var(--warn-c,#8a5a00)}.mx-k-in{background:var(--accent-soft,#e6f1f3);color:var(--accent,#1f6f78)}.mx-k-sub{background:rgba(129,140,248,.16);color:var(--accent-2,#5b3ea8)}.mx-k-site{background:var(--good-soft,#e8f4e6);color:var(--good,#2f6b2a)}
 @media (max-width:700px){.mx-g{grid-template-columns:1fr}}
