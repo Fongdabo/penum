@@ -14648,7 +14648,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=801,V1_NAME='V1.791';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=802,V1_NAME='V1.792';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -67406,6 +67406,64 @@ Object.assign(STR,{cat_stag791:['ป้ายพื้นที่ระบบ (
   st791_dup:['พื้นที่ระบบนี้มีป้ายในแปลนนี้แล้ว','This space is already tagged in this plan'],st791_none:['ทุกพื้นที่ระบบในแปลนนี้มีป้ายแล้ว','Every space in this plan is tagged'],
   st791_all:['ติดป้ายพื้นที่ระบบ {0} ป้าย','{0} space tags placed'],g_stag791:['ป้ายพื้นที่ระบบ (Space Tag)','Space Tag'],p_stk791:['ป้ายแสดง','Label'],
   stk791_nn:['ชื่อและเลข','Name and Number'],stk791_num:['เลขเท่านั้น','Number only'],stk791_name:['ชื่อเท่านั้น','Name only'],stk791_na:['ชื่อและพื้นที่','Name and Area']});
+/* ===== 792 Heating and Cooling Loads by Space (V1.792; Revit: Analyze › Reports & Schedules › Heating and Cooling Loads works on spaces, and a space's
+   Properties carry Energy Analysis: Space Type, Condition Type, Number of People, Zone, Calculated Cooling/Heating Load and Supply Airflow).  On a level that
+   has spaces the loads are worked out per space over the area of the space (walls and space separation lines bound it, room separation lines do not), as
+   Revit does; levels without spaces keep their rooms.  A space takes the load settings of the room it lies in until it is given its own (Space Type, cooled,
+   people, zone); where one room holds several spaces, people are counted from the area of each space unless the space says how many.  Analyze › Loads has
+   "Calculate from Spaces" (on unless switched off, kept in P.load.sp792). ===== */
+const ldSp792=Q=>!(Q&&Q.load&&Q.load.sp792===0);
+const SP792_K=['use','cond','people','zone'];
+/* the project as the loads see it: on each level with spaces, the spaces stand in for the rooms (cat 'room', the space's id, its room's settings under its own) */
+function ldSpQ792(Q){if(!Q||!Array.isArray(Q.els)||!ldSp792(Q))return null;const lv=new Set();for(const e of Q.els)if(e.cat==='space'&&isFinite(e.x+e.y)&&lvl(Q,e.level))lv.add(e.level);if(!lv.size)return null;
+  const rmOf=new Map(),n=new Map();for(const e of Q.els)if(e.cat==='space'&&lv.has(e.level)){const r=spRoom789(Q,e);rmOf.set(e.id,r);if(r)n.set(r.id,(n.get(r.id)||0)+1)}
+  const els=[];for(const e of Q.els){const on=lv.has(e.level);if(on&&(e.cat==='room'||e.cat==='rsep'))continue;
+    if(on&&e.cat==='ssep'){els.push(Object.assign({},e,{cat:'rsep'}));continue}
+    if(on&&e.cat==='space'){const r=rmOf.get(e.id),o=Object.assign({},r||{},e,{cat:'room',sp792:1,rm792:r?r.id:0});if(r&&n.get(r.id)>1&&e.people==null)delete o.people;els.push(o);continue}
+    els.push(e)}
+  return Object.assign({},Q,{els})}
+{const f0=roomLoads;roomLoads=function(P0){const Q=ldSpQ792(P0);if(!Q)return f0.apply(this,arguments);const rows=f0.call(this,Q),sp=new Set(Q.els.filter(e=>e.sp792).map(e=>e.id));
+  for(const r of rows)if(sp.has(r.id))r.sp792=1;return rows}}
+/* a space with its room's settings filled in where it has none of its own */
+function spEff792(e){if(!e||e.cat!=='space')return e;const r=spRoom789(P,e),o=Object.assign({},r||{},e,{cat:'room'});return o}
+const spLd792=e=>e&&e.cat==='space'?LDm().find(r=>r.id===e.id&&r.sp792)||null:null;
+/* Properties of a space: Energy Analysis */
+{const f0=catRows;catRows=(cat,els,isNew)=>{const h=f0(cat,els,isNew);if(cat!=='space'||isNew||!els.length||els.some(e=>!P.els.includes(e)))return h;
+  const V=f=>{const a=f(els[0]);return els.every(x=>f(x)===a)?a:''},E=els.map(spEff792),VE=f=>{const a=f(E[0]);return E.every(x=>f(x)===a)?a:''},one=els.length===1,e=els[0],ld=one?spLd792(e):null,
+    au=loadUseOf(Object.assign({},E[0],{use:''})),own=k=>els.some(x=>x[k]!=null),ZL=zoneList(P);
+  let s=PR.grp('g_en792')+PR.sel('use792','p_use',V(x=>x.use&&LOAD_USE[x.use]?x.use:'~'),[['~',(own('use')?t('use_auto'):t('sp792_inh'))+(one?' → '+t('use_'+loadUseOf(E[0])):'')],...Object.keys(LOAD_USE).map(k=>[k,t('use_'+k)])])
+    +PR.chk('cond792','p_cond',VE(x=>roomCooled(x))===true)
+    +`<div class="pr"><label for="p_people792">${t('p_people')}</label><div><input type="number" id="p_people792" data-p="people792" min="0" step="1" value="${one&&e.people!=null?e.people:''}" placeholder="${ld&&ld.total!=null?ld.people+' ('+t('auto')+')':t('auto')}"></div></div>`
+    +PR.sel('zone792','c_zone',V(x=>x.zone!=null?x.zone:'~'),[['~',t('sp792_inh')+(one&&E[0].zone?' → '+((ZL.find(z=>z.id===E[0].zone)||{}).name||''):'')],[0,'—'],...ZL.map(z=>[z.id,z.name])]);
+  if(!ldSp792(P))s+=`<div class="pnote">${t('sp792_off')}</div>`;
+  else if(ld&&ld.total!=null)s+=PR.ro('p_ccl792',money(ld.total)+' W · '+money(ld.btu)+' BTU/h')+PR.ro('p_chl792',money(ld.heat||0)+' W')+PR.ro('p_csa792',money(ld.supply*flowK(P))+' '+airUnit())+PR.ro('p_acsize',ld.size?money(ld.size)+' BTU/h':'> '+money(AC_SIZES[AC_SIZES.length-1])+' BTU/h');
+  else if(ld)s+=`<div class="pnote">${t(ld.open?'sp789_nbn':'sp792_nc')}</div>`;
+  return h+s+`<div class="pa"><button class="btn" data-act="loads">${t('a_loads')}…</button></div>`}}
+XF.push((cat,o,key,raw)=>{if(!/^(use|cond|people|zone)792$/.test(key))return false;if(cat!=='space')return true;const k=key.slice(0,-3);
+  if(k==='use'){if(LOAD_USE[raw])o.use=raw;else delete o.use}else if(k==='cond')o.cond=!!raw;
+  else if(k==='people'){const n=parseInt(raw,10);if(isFinite(n)&&n>=0)o.people=n;else delete o.people}
+  else{const z=String(raw);if(z==='~')delete o.zone;else{const id=+z;o.zone=id&&zoneList(P).some(q=>q.id===id)?id:0}}return true});
+XC.push(()=>{for(const e of P.els){if(e.cat!=='space')continue;if(e.use!=null&&!LOAD_USE[e.use])delete e.use;if(e.cond!=null)e.cond=!!e.cond;
+  if(e.people!=null){const n=parseInt(e.people,10);if(isFinite(n)&&n>=0)e.people=n;else delete e.people}if(e.zone!=null){const z=+e.zone;if(z&&!zoneList(P).some(q=>q.id===z))delete e.zone;else e.zone=z}}
+  if(P.load&&typeof P.load==='object'&&P.load.sp792!=null){if(P.load.sp792===0||P.load.sp792===false||P.load.sp792==='0')P.load.sp792=0;else delete P.load.sp792}});
+/* the Loads window: Calculate from Spaces, and which rows are spaces */
+{const f0=dlgLoads;dlgLoads=(...a)=>{const r=f0(...a),D=$('#dlg');if(!D||!D.open||!ui.dlg||!ui.dlg.ld)return r;const g=D.querySelector('.ldg');
+  if(g&&!g.querySelector('[data-ld="sp792"]'))g.insertAdjacentHTML('beforeend',`<label><span>${t('ld_sp792')}</span><input type="checkbox" data-ld="sp792"${ldSp792(P)?' checked':''}></label>`);
+  const rows=LDm(),ns=rows.filter(x=>x.sp792).length;if(ns){const tb=D.querySelector('#ldRooms');if(tb&&!D.querySelector('.sp792n'))tb.insertAdjacentHTML('beforebegin',`<p class="note sp792n">${t('ld_sp792n',ns)}</p>`);
+    for(const x of rows)if(x.sp792){const tr=D.querySelector(`tr[data-room="${x.id}"] td:nth-child(2)`);if(tr&&!tr.querySelector('.sp792'))tr.insertAdjacentHTML('beforeend',` <small class="sp792" style="color:${spCol789}">${t('sp792_tag')}</small>`)}}
+  return r}}
+/* schedules of spaces: Space Type, Condition, People, Zone, Calculated loads */
+{const f0=sfAll;sfAll=(Q,cat,tr)=>{const F=f0(Q,cat,tr);if(cat!=='space')return F;const L=e=>(Q||P)===P?spLd792(e):null,ok=e=>{const l=L(e);return l&&l.total!=null?l:null};
+  F.push({k:'use792',l:tr('p_use'),g:(e,X)=>X.tr('use_'+loadUseOf(spEff792(e))),grp:'i'},{k:'cond792',l:tr('p_cond'),g:(e,X)=>X.tr(roomCooled(spEff792(e))?'o_yes':'o_no'),grp:'i'},
+    {k:'people792',l:tr('c_people'),g:e=>{const l=ok(e);return l?l.people:''},grp:'i',num:1,dec:0},
+    {k:'zone792',l:tr('c_zone'),g:e=>{const z=spEff792(e).zone;return z?(zoneList(P).find(q=>q.id===z)||{}).name||'':''},grp:'i'},
+    {k:'ccl792',l:tr('p_ccl792')+' (W)',g:e=>{const l=ok(e);return l?Math.round(l.total):''},grp:'i',num:1,dec:0},{k:'cbtu792',l:tr('p_ccl792')+' (BTU/h)',g:e=>{const l=ok(e);return l?Math.round(l.btu):''},grp:'i',num:1,dec:0},
+    {k:'chl792',l:tr('p_chl792')+' (W)',g:e=>{const l=ok(e);return l?Math.round(l.heat||0):''},grp:'i',num:1,dec:0},{k:'csa792',l:tr('p_csa792')+' (L/s)',g:e=>{const l=ok(e);return l?Math.round(l.supply):''},grp:'i',num:1,dec:0});return F}}
+Object.assign(STR,{g_en792:['การวิเคราะห์พลังงาน (Energy Analysis)','Energy Analysis'],sp792_inh:['ตามห้อง','From room'],p_ccl792:['ภาระเย็นที่คำนวณได้ (Calculated Cooling Load)','Calculated Cooling Load'],
+  p_chl792:['ภาระร้อนที่คำนวณได้ (Calculated Heating Load)','Calculated Heating Load'],p_csa792:['ลมจ่ายที่คำนวณได้ (Calculated Supply Airflow)','Calculated Supply Airflow'],
+  sp792_nc:['พื้นที่ระบบนี้ไม่ได้ปรับอากาศ','This space is not conditioned'],sp792_off:['ภาระความร้อนคิดจากห้อง (ปิดคำนวณจากพื้นที่ระบบไว้ในหน้าต่างภาระความร้อน)','Loads are calculated from rooms (Calculate from Spaces is off in the Loads window)'],
+  ld_sp792:['คำนวณจากพื้นที่ระบบ (Spaces)','Calculate from Spaces'],ld_sp792n:['ชั้นที่มีพื้นที่ระบบคิดภาระตามพื้นที่ระบบ {0} พื้นที่ แทนห้อง (แบบ Revit)','Levels with spaces are calculated by their {0} spaces instead of rooms (as in Revit)'],
+  sp792_tag:['พื้นที่ระบบ','Space']});
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -69598,6 +69656,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - [[t_space]] (Revit: Analyze › Spaces & Zones › Space): แท็บวิเคราะห์ › [[p_spz789]] › [[t_space]] คลิกในพื้นที่ที่ผนังหรือเส้นแบ่งห้องปิดล้อม ได้พื้นที่ระบบแยกจากห้อง (ห้องกับพื้นที่ระบบใช้พื้นที่เดียวกันได้) ติ๊ก [[o_spnm789]] เพื่อใช้ชื่อและเลขของห้องในพื้นที่นั้น [[a_spauto789]] วางทุกพื้นที่ของชั้น [[a_spname789]] คัดลอกชื่อและเลขห้องให้พื้นที่ระบบที่เลือกหรือทั้งหมด แปลนแสดงสีฟ้าอ่อนและกากบาทที่จุดของพื้นที่ระบบ ซ่อนได้ที่หมวด [[cat_space]] ใน Visibility/Graphics ตารางหมวด [[cat_space]] มีชื่อ เลข พื้นที่ ชื่อและเลขห้อง
 - [[t_ssep]] (Revit: Analyze › Spaces & Zones › Space Separator): วาดเส้นแบ่งพื้นที่ระบบในแปลนเหมือนเส้นแบ่งห้อง เส้นนี้แบ่งเฉพาะพื้นที่ระบบ ส่วนเส้นแบ่งห้องแบ่งเฉพาะห้อง ห้องหนึ่งจึงมีหลายพื้นที่ระบบได้ ซ่อนได้ที่หมวด [[cat_ssep]] ใน Visibility/Graphics
 - [[t_stag791]] (Revit: Analyze › Spaces & Zones › Tag Space): คลิกในพื้นที่ระบบเพื่อติดป้ายชื่อและเลข เครื่องมือ [[t_space]] ติดป้ายให้เองเมื่อติ๊ก [[o_sptag791]] และ [[a_stagall791]] ติดให้ทุกพื้นที่ระบบในแปลนที่ยังไม่มี ในแผงคุณสมบัติเลือกให้ป้ายแสดงชื่อและเลข เลขเท่านั้น ชื่อเท่านั้น หรือชื่อและพื้นที่ ลากป้ายไปที่อื่นได้ และใส่เส้นชี้ได้
+- [[ld_sp792]] (Revit: Heating and Cooling Loads ตามพื้นที่ระบบ): ชั้นที่มีพื้นที่ระบบ [[a_loads]] คิดภาระทีละพื้นที่ระบบตามขอบเขตของมันเอง (ผนังและเส้นแบ่งพื้นที่ระบบ) แทนห้อง พื้นที่ระบบใช้ค่าของห้องที่มันอยู่จนกว่าจะตั้งเองใน Properties › [[g_en792]] (ประเภทการใช้ ปรับอากาศ จำนวนคน โซน) และแสดงภาระเย็น ภาระร้อน และลมจ่ายที่คำนวณได้ ปิดได้ในหน้าต่าง [[a_loads]]
 > ต่างจาก Revit: หมุนกล่องที่หน้าต่าง Scope Box แทนการเลือกกล่องแล้วใช้คำสั่ง Rotate · ไฟล์ DXF ของแปลนที่หมุนยังวางตามแนวของโครงการ
 [[t_cropsk]] — วาดกรอบ Crop ของแปลนเป็นรูปหลายเหลี่ยมหรือวงกลม (เลือกในแถบตัวเลือก) · [[a_cropreset]] คืนเป็นสี่เหลี่ยม
 [[p_orient]] — ในคุณสมบัติของแปลน เลือก [[or_true]] เพื่อหมุนแปลนให้ทิศเหนือจริงชี้ขึ้นตามมุมที่ตั้งใน [[a_location]] · บนแผ่นงานก็หมุนตาม
@@ -70439,6 +70498,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.789 · พื้นที่ระบบ (Space) วางเอง วางอัตโนมัติ และตั้งชื่อตามห้อง (Space Naming)
 - V1.790 · เส้นแบ่งพื้นที่ระบบ (Space Separator)
 - V1.791 · ป้ายพื้นที่ระบบ (Space Tag) ติดป้ายเมื่อวาง และติดป้ายที่ยังไม่มี
+- V1.792 · ภาระความร้อนคิดตามพื้นที่ระบบ (Space) แบบ Revit และ Properties ของพื้นที่ระบบมีการวิเคราะห์พลังงาน
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -70569,6 +70629,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - [[t_space]] (Revit: Analyze › Spaces & Zones › Space): Analyze › [[p_spz789]] › [[t_space]]: click inside an area enclosed by walls or room separation lines for a space apart from the room (a room and a space may share an area); tick [[o_spnm789]] to take the name and number of the room there; [[a_spauto789]] fills every area of the level; [[a_spname789]] copies room names and numbers to the spaces selected, or all; plans show a light blue fill and a cross at its point (hide the [[cat_space]] category in Visibility/Graphics); [[cat_space]] schedules have Number, Name, Area, Room Number and Room Name
 - [[t_ssep]] (Revit: Analyze › Spaces & Zones › Space Separator): draw space separation lines in a plan as room separation lines are drawn; they bound spaces only, and room separation lines rooms only, so one room can hold several spaces; hide the [[cat_ssep]] category in Visibility/Graphics
 - [[t_stag791]] (Revit: Analyze › Spaces & Zones › Tag Space): click inside a space to tag its name and number; the [[t_space]] tool tags what it places while [[o_sptag791]] is ticked, and [[a_stagall791]] tags every space of the plan without one; in Properties a tag shows the name and number, the number, the name, or the name and area; drag it elsewhere and give it a leader
+- [[ld_sp792]] (Revit: Heating and Cooling Loads by space): on a level that has spaces, [[a_loads]] works out each space over its own area (walls and space separation lines bound it) instead of rooms; a space takes the load settings of its room until its Properties › [[g_en792]] give it its own Space Type, conditioning, people or zone, and show its Calculated Cooling Load, Heating Load and Supply Airflow; the [[a_loads]] window can switch it off
 > Unlike Revit: a box is turned in the Scope Box window, not selected and turned with Rotate · the DXF of a turned plan still lies the way of the project
 [[t_cropsk]] — sketch the crop of a plan as a polygon or a circle (chosen on the options bar) · [[a_cropreset]] makes it a rectangle again
 [[p_orient]] — in the Properties of a plan choose [[or_true]] to turn the plan so that true north, as set in [[a_location]], points up · it is turned on sheets too
@@ -71410,6 +71471,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.789 · Spaces: placed by hand or automatically, named from rooms (Space Naming)
 - V1.790 · Space Separator
 - V1.791 · Space Tags: Tag Space, Tag on Placement and Tag All Not Tagged
+- V1.792 · Heating and cooling loads by space, as in Revit, and Energy Analysis in the Properties of a space
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -78308,6 +78370,14 @@ window.PenumBIM.r790={
   line:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('ssep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
+};
+/* V1.792 test API: loads by space */
+window.PenumBIM.r792={
+  rows:()=>LDm().map(r=>({id:r.id,sp:!!r.sp792,number:r.number,name:r.name,level:r.level,area:r.area,people:r.people,total:r.total,heat:r.heat,supply:r.supply,use:r.use,cond:r.cond,zone:r.zone})),
+  space:(lid,x,y)=>{const v=P.views.find(q=>q.kind==='plan'&&q.level===lid&&!q.draft);const M=spMake789(v,x,y);if(!M.s)return M.why;edit(()=>P.els.push(M.s));return M.s.id},
+  set:(id,k,v)=>{edit(()=>{const e=IDX.get(id);for(const f of XF)if(f(e.cat,e,k,v))break})},
+  on:b=>{edit(()=>{P.load=Object.assign({},P.load||{},{sp792:b?1:0})})},
+  sched:()=>sfAll(P,'space',k=>t(k)).map(f=>f.k)
 };
 /* V1.791 test API: space tags */
 window.PenumBIM.r791={
