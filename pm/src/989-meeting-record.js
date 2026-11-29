@@ -48,7 +48,7 @@ function mtList(L){const F=S.mtF||'',R=L.filter(m=>!F||m.pj===F).slice().sort((a
   <div class="tw"><table><thead><tr><th>เลขที่</th><th>วันที่</th><th>เรื่อง</th><th>โครงการ / ลูกค้า</th><th class="r">ความยาว</th><th class="r">งานค้าง</th><th>สถานะ</th></tr></thead><tbody>
   ${R.length?R.map(m=>{const st=MTST[mtSt(m)]||MTST.new,oa=(m.act||[]).filter(a=>!a.done&&String(a.t||'').trim()).length;
     return `<tr class="${S.sel.mtg===m.id?'sel':''}"><td><button type="button" class="btn ghost sm" data-a="sel" data-k="mtg" data-id="${m.id}"><b>${esc(m.no)}</b></button></td>
-    <td>${thD(m.date)} ${esc(m.time||'')}</td><td>${esc(m.title||'')}</td><td>${esc([m.pj&&DB.projects[m.pj]?DB.projects[m.pj].name:'',custName(m.cust)].filter(Boolean).join(' · '))}</td>
+    <td>${thD(m.date)} ${esc(m.time||'')}</td><td>${esc(m.title||'')}</td><td>${esc([mtWorkName(m),custName(m.cust)].filter(Boolean).join(' · '))}</td>
     <td class="r">${mtDur(m)?mtClock(mtDur(m)):'–'}</td><td class="r">${oa||''}</td>
     <td><span class="pill ${st[1]}">${st[0]}</span>${m.mom&&!m.chk?' <span class="pill warn">AI ร่าง</span>':''}${m.err&&mtSt(m)!=='rec'&&MT.busy!==m.id?' <span class="pill bad">ค้าง</span>':''}</td></tr>`}).join('')
   :`<tr><td colspan="7" class="empty">ยังไม่มีบันทึกประชุม กด “+ ประชุมใหม่” ก่อนเริ่มประชุม</td></tr>`}</tbody></table></div></section>`}
@@ -79,7 +79,7 @@ function mtOne(m){const C=CO(),b=`co.mtgs.${m.id}`,st=mtSt(m),rec=st==='rec',bus
     ${m.mom?`<button type="button" class="btn sm" data-a="mtCopy" data-id="${m.id}">คัดลอกข้อความ</button><button type="button" class="btn sm" data-a="print" data-k="mtg" data-id="${m.id}">พิมพ์ MOM</button>`:''}
     <button type="button" class="btn sm del" data-a="mtDel" data-id="${m.id}"${rec?' disabled':''}>ลบ</button></h2>
   <div class="form">${f('title','เรื่อง',{cls:'w2',ph:'เช่น ประชุมติดตามงานติดตั้ง AHU ครั้งที่ 3'})}${f('date','วันที่',{type:'date'})}${f('time','เวลา',{type:'time'})}
-    <label>โครงการ<select data-p="${b}.pj">${opt([['','–'],...projects().map(p=>[p.id,p.name||''])],m.pj)}</select></label>
+    <label>โครงการ / งานตามใบเสนอราคา<select id="mtWork" data-id="${m.id}">${mtWorkOpts(m)}</select></label>
     <label>ลูกค้า<select data-p="${b}.cust">${opt([['','–'],...(C.customers||[]).map(c=>[c.id,c.name])],m.cust)}</select></label>${f('place','สถานที่',{ph:'เช่น ห้องประชุมหน้างาน / Zoom'})}
     <label class="w2">ผู้เข้าประชุม<textarea data-p="${b}.who" rows="2" placeholder="ชื่อ (บริษัท) คั่นด้วยจุลภาคหรือขึ้นบรรทัดใหม่ ช่วยให้ AI สะกดชื่อถูก">${esc(m.who||'')}</textarea></label>
     <label class="w2">วาระการประชุม<textarea data-p="${b}.agenda" rows="2" placeholder="หัวข้อที่จะคุย (ไม่บังคับ)">${esc(m.agenda||'')}</textarea></label></div>`;
@@ -252,7 +252,7 @@ async function mtCall(body){let t;try{t=await mtAuth()}catch(e){throw new Error(
 const MT={busy:'',msg:''};
 const mtSay=s=>{MT.msg=s;const e=$('#mtMsg');if(e)e.textContent=s};
 async function mtRun(id,sumOnly){const m=mtGet(id);if(!m||MT.busy||MR.id===id)return;MT.busy=id;delete m.err;render();
-  try{const P0=m.parts||[],vocab=[m.title,m.pj&&DB.projects[m.pj]?DB.projects[m.pj].name:'',custName(m.cust),m.who].filter(Boolean).join(', ');
+  try{const P0=m.parts||[],vocab=[m.title,mtWorkName(m),custName(m.cust),m.who].filter(Boolean).join(', ');
     if(!sumOnly){let tail='';
       for(let i=0;i<P0.length;i++){const p=P0[i];if(p.done){tail=(await IDB.get(p.k+'-t').catch(()=>''))||tail;continue}
         mtSay(`กำลังถอดเสียง ช่วงที่ ${i+1}/${P0.length}…`);m.st='tx';
@@ -266,7 +266,7 @@ async function mtRun(id,sumOnly){const m=mtGet(id);if(!m||MT.busy||MR.id===id)re
     const tx=await mtTxGet(m);if(!tx.trim())throw new Error(MTERR.empty);
     mtSay(`กำลังสรุปการประชุม… (ประชุม 1 ชั่วโมงใช้เวลาราว 1–2 นาที)`);m.st='sum';save();
     const j=await mtCall({op:'sum',company:mtCo(),tx,meta:{title:m.title,date:m.date,time:m.time,place:m.place,who:String(m.who||'').replace(/\n/g,', '),agenda:m.agenda,
-      project:[m.pj&&DB.projects[m.pj]?DB.projects[m.pj].name:'',custName(m.cust)].filter(Boolean).join(' / ')}});
+      project:[mtWorkName(m),custName(m.cust)].filter(Boolean).join(' / ')}});
     mtMom(m,j.mom||{});m.usd=(+m.usd||0)+(+j.usd||0);m.st='done';m.chk='';delete m.err;toast('สรุปการประชุมเสร็จแล้ว ตรวจและแก้ก่อนกด ตรวจแล้ว')}
   catch(e){m.err=e.message;if(m.st==='tx'||m.st==='sum')m.st=m.mom?'done':'wait'}
   finally{MT.busy='';MT.msg='';save();render()}}
@@ -280,14 +280,14 @@ function mtMom(m,o){const L=a=>Array.isArray(a)?a:[];
   if(!String(m.who||'').trim()&&att.length)m.who=att.join(', ')}
 
 // ---- text for LINE / e-mail, and the A4 print ----
-function mtText(m){const o=m.mom||{},A=(m.act||[]).filter(a=>String(a.t||'').trim()),pj=m.pj&&DB.projects[m.pj]?DB.projects[m.pj].name:'';
-  return [`บันทึกการประชุม ${m.no} ${m.title||''}`,`วันที่ ${thDL(m.date)} ${m.time||''}${m.place?' · '+m.place:''}`,pj||custName(m.cust)?`โครงการ ${[pj,custName(m.cust)].filter(Boolean).join(' / ')}`:'',
+function mtText(m){const o=m.mom||{},A=(m.act||[]).filter(a=>String(a.t||'').trim()),pj=mtWorkName(m);
+  return [`บันทึกการประชุม ${m.no} ${m.title||''}`,`วันที่ ${thDL(m.date)} ${m.time||''}${m.place?' · '+m.place:''}`,pj||custName(m.cust)?`โครงการ / งาน ${[pj,custName(m.cust)].filter(Boolean).join(' / ')}`:'',
     m.who?`ผู้เข้าประชุม: ${String(m.who).replace(/\n/g,', ')}`:'','',o.ov?`สรุป: ${o.ov}`:'',o.top?`\nประเด็นที่หารือ\n${o.top}`:'',
     mtLines(o.dec).length?`\nข้อสรุป\n${mtLines(o.dec).map((x,i)=>`${i+1}. ${x}`).join('\n')}`:'',
     A.length?`\nงานที่ต้องทำ\n${A.map((a,i)=>`${i+1}. ${a.t}${a.who?' · '+a.who:''}${a.due?' · ภายใน '+thD(a.due):''}${a.done?' (เสร็จแล้ว)':''}`).join('\n')}`:'',
     mtLines(o.iss).length?`\nเรื่องที่ต้องติดตาม\n${mtLines(o.iss).map(x=>'- '+x).join('\n')}`:'',o.next?`\nประชุมครั้งต่อไป: ${o.next}`:''].filter(x=>x!=='').join('\n').replace(/\n{3,}/g,'\n\n')}
 ACT.mtCopy=async b=>{const m=mtGet(b.dataset.id);if(!m)return;toast(await copyText(mtText(m))?'คัดลอกแล้ว วางใน LINE หรืออีเมลได้เลย':'คัดลอกไม่ได้')};
-PRINT.mtg=id=>{const m=mtGet(id);if(!m)return '';const C=CO(),o=m.mom||{},A=(m.act||[]).filter(a=>String(a.t||'').trim()),pj=m.pj&&DB.projects[m.pj]?DB.projects[m.pj].name:'';
+PRINT.mtg=id=>{const m=mtGet(id);if(!m)return '';const C=CO(),o=m.mom||{},A=(m.act||[]).filter(a=>String(a.t||'').trim()),pj=mtWorkName(m);
   const tops=String(o.top||'').split('\n').map(l=>/^\s*[-•*]/.test(l)?`<li>${esc(l.replace(/^\s*[-•*]\s*/,''))}</li>`:l.trim()?`</ul><p class="tp">${esc(l.trim())}</p><ul>`:'').join('');
   return `<style>@page{size:A4;margin:14mm 14mm 16mm}.mom{font-size:12px;line-height:1.5}.mom table{width:100%;border-collapse:collapse}.mom th,.mom td{border:1px solid #bbb;padding:4px 6px;vertical-align:top;text-align:left}
   .mom th{background:#eef3f5;font-weight:600}.mom h3{font-size:13px;margin:12px 0 4px;border-bottom:1.5px solid #2A9DAB;padding-bottom:2px}.mom ul{margin:2px 0;padding-left:20px}.mom .tp{margin:6px 0 0;font-weight:600}
@@ -297,7 +297,7 @@ PRINT.mtg=id=>{const m=mtGet(id);if(!m)return '';const C=CO(),o=m.mom||{},A=(m.a
   <h1 style="font-size:18px;margin:10px 0 8px">บันทึกการประชุม (Minutes of Meeting)</h1>
   <table><tr><th style="width:22%">เรื่อง</th><td colspan="3">${esc(m.title||'')}</td></tr>
     <tr><th>วันที่ / เวลา</th><td>${thDL(m.date)} ${esc(m.time||'')}</td><th style="width:16%">สถานที่</th><td>${esc(m.place||'')}</td></tr>
-    ${pj||m.cust?`<tr><th>โครงการ / ลูกค้า</th><td colspan="3">${esc([pj,custName(m.cust)].filter(Boolean).join(' / '))}</td></tr>`:''}
+    ${pj||m.cust?`<tr><th>โครงการ / งาน / ลูกค้า</th><td colspan="3">${esc([pj,custName(m.cust)].filter(Boolean).join(' / '))}</td></tr>`:''}
     <tr><th>ผู้เข้าประชุม</th><td colspan="3">${esc(String(m.who||'').replace(/\n/g,', '))}</td></tr>
     ${m.agenda?`<tr><th>วาระ</th><td colspan="3">${esc(m.agenda).replace(/\n/g,'<br>')}</td></tr>`:''}</table>
   ${o.ov?`<h3>สรุปภาพรวม</h3><p style="margin:2px 0">${esc(o.ov).replace(/\n/g,'<br>')}</p>`:''}
@@ -345,3 +345,26 @@ ACT.mtOpen=b=>{S.sel.mtg=b.dataset.id;ACT.go({dataset:{m:'co',k:'mtg'}});setTime
 ACT.mtNewPj=b=>{const L=mtL(),m=Object.assign({id:uid()},NEW.mtgs(L),{pj:b.dataset.pj||''});const p=DB.projects[m.pj];if(p&&p.info&&p.info.cust)m.cust=p.info.cust;
   L.push(m);save();ACT.mtOpen({dataset:{id:m.id}})};
 {const f=VIEWS.docs;VIEWS.docs=()=>{const h=f();return P&&!window.__mtDocsOwn?h+mtProjBox(P.id):h}}
+
+// ---- 4.99.85: a meeting can belong to a job by our quotation that is not a project yet (user 2026-11-29: "ให้เลือกโครงการหรืองานตามใบเสนอราคาของเราได้ด้วย")
+// m.q = quotation id; once that quotation becomes a project (Q.pj), m.pj follows by itself, so the project's เอกสาร page lists it
+const mtQ=m=>m&&m.q?(CO().quotes||[]).find(q=>q.id===m.q)||null:null;
+function mtWorkName(m){const p=m.pj&&DB.projects[m.pj]?DB.projects[m.pj].name||'':'',Q=mtQ(m);
+  return p||(Q?`${Q.no||''} ${Q.title||''}`.trim():'')}
+function mtWorkOpts(m){const Q=(CO().quotes||[]).filter(q=>!q.pj||!DB.projects[q.pj]||q.id===m.q).slice().reverse(),cur=m.q&&!m.pj?'q:'+m.q:m.pj?'p:'+m.pj:'';
+  const o=(v,l)=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(l)}</option>`;
+  return o('','–')+`<optgroup label="โครงการ">${projects().map(p=>o('p:'+p.id,p.name||'')).join('')}</optgroup>`
+    +(Q.length?`<optgroup label="งานตามใบเสนอราคา (ยังไม่เป็นโครงการ)">${Q.map(q=>o('q:'+q.id,`${q.no||''} ${q.title||''}${q.cust?' · '+custName(q.cust):''}`)).join('')}</optgroup>`:'')}
+document.addEventListener('change',e=>{if(e.target.id!=='mtWork')return;const m=mtGet(e.target.dataset.id);if(!m)return;const v=e.target.value;
+  if(v.startsWith('q:')){const Q=(CO().quotes||[]).find(q=>q.id===v.slice(2));m.q=Q?Q.id:'';m.pj=Q&&Q.pj&&DB.projects[Q.pj]?Q.pj:'';if(Q&&Q.cust&&!m.cust)m.cust=Q.cust;if(Q&&!m.place&&Q.site)m.place=Q.site}
+  else{m.q='';m.pj=v.startsWith('p:')?v.slice(2):'';const p=DB.projects[m.pj];if(p&&p.info&&p.info.cust&&!m.cust)m.cust=p.info.cust}
+  save();render()});
+function mtSyncPj(){((DB.co&&DB.co.mtgs)||[]).forEach(m=>{if(m&&m.q&&!m.pj){const Q=mtQ(m);if(Q&&Q.pj&&DB.projects[Q.pj])m.pj=Q.pj}})}
+{const r=render;render=function(){try{mtSyncPj()}catch(e){}return r.apply(this,arguments)}}
+// the quotation page shows its meetings too
+{const f=CVIEWS.sales;CVIEWS.sales=()=>{const h=f();if(S.sub.sales!=='quote')return h;const Q=(CO().quotes||[]).find(q=>q.id===S.sel.quote);if(!Q)return h;
+  const L=mtL().filter(m=>m.q===Q.id);
+  return h+`<section class="card"><h2><span>บันทึกการประชุมของงานนี้</span><small>${esc(Q.no||'')} ${esc(Q.title||'')}</small><span class="sp"></span><button type="button" class="btn sm" data-a="mtNewQ" data-q="${Q.id}">+ ประชุมของงานนี้</button></h2>
+  ${L.length?`<div class="tw"><table><tbody>${L.map(m=>`<tr><td><button type="button" class="btn ghost sm" data-a="mtOpen" data-id="${m.id}"><b>${esc(m.no)}</b></button></td><td>${thD(m.date)}</td><td>${esc(m.title||'')}</td><td>${m.mom?`<button type="button" class="btn sm" data-a="print" data-k="mtg" data-id="${m.id}">พิมพ์ MOM</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint" style="margin:0">ยังไม่มีบันทึกการประชุมของงานนี้</p>'}</section>`}}
+ACT.mtNewQ=b=>{const Q=(CO().quotes||[]).find(q=>q.id===b.dataset.q);const L=mtL(),m=Object.assign({id:uid()},NEW.mtgs(L),{pj:'',q:Q?Q.id:''});
+  if(Q){if(Q.pj&&DB.projects[Q.pj])m.pj=Q.pj;m.cust=Q.cust||'';m.place=Q.site||'';m.title=''}L.push(m);save();ACT.mtOpen({dataset:{id:m.id}})};
