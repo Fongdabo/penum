@@ -8,11 +8,11 @@
    A ready-made set (.penfiles, {fmt:'penum-pfiles',v:1,pj,docs,data:{k:dataURL}}) comes in with นำเข้าชุดเอกสาร: documents already
    here (same id) are kept, so importing twice adds nothing. */
 const PDCAT=[['qt','ใบเสนอราคา'],['plan','แผนงาน'],['spec','สเปควัสดุ'],['meet','เอกสารประชุม'],['ask','แบบสอบถาม / ข้อมูลจากลูกค้า'],
-  ['draw','แบบ / รูปประกอบ'],['con','สัญญา / ใบสั่งจ้าง'],['letter','หนังสือเข้า-ออก'],['oth','อื่น ๆ']];
+  ['draw','แบบ / รูปประกอบ'],['con','สัญญา / ใบสั่งจ้าง'],['letter','หนังสือเข้า-ออก'],['pres','งานนำเสนอ / พรีเซนต์'],['oth','อื่น ๆ']];
 const pdcL=()=>{if(!P)return [];if(!Array.isArray(P.pfiles))P.pfiles=[];return P.pfiles};
 const pdcCatN=k=>(PDCAT.find(c=>c[0]===k)||PDCAT[PDCAT.length-1])[1];
 const pdcGuess=nm=>/ใบเสนอราคา|quotation|^QT|QT-/i.test(nm)?'qt':/แผน|s-?curve|gantt|schedule/i.test(nm)?'plan':/สเปค|สเปก|spec|วัสดุ/i.test(nm)?'spec':
-  /ประชุม|mom|สไลด์|slide|\.pptx?$/i.test(nm)?'meet':/แบบสอบถาม|rfi|q&a|questionnaire/i.test(nm)?'ask':/สัญญา|contract|ใบสั่งจ้าง|\bPO\b/i.test(nm)?'con':
+  /พรีเซน|นำเสนอ|present|pitch|สไลด์|slide|\.(pptx?|key|odp)$/i.test(nm)?'pres':/ประชุม|mom/i.test(nm)?'meet':/แบบสอบถาม|rfi|q&a|questionnaire/i.test(nm)?'ask':/สัญญา|contract|ใบสั่งจ้าง|\bPO\b/i.test(nm)?'con':
   /แบบ|drawing|\.dwg$|\.dxf$|\.(png|jpe?g)$/i.test(nm)?'draw':'oth';
 const pdcExt=f=>{const m=/\.([a-z0-9]+)$/i.exec(f.name||'');return m?m[1].toUpperCase():(f.type||'').includes('pdf')?'PDF':'ไฟล์'};
 const pdcSize=b=>!b?'':b>=1e6?(b/1e6).toFixed(1)+' MB':Math.max(1,Math.round(b/1e3))+' KB';
