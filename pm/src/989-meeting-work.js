@@ -257,3 +257,8 @@ function mxOfCust(p,cid){const I=p.info||{};if(I.cust)return I.cust===cid;const 
   const nm=custName(m.cust);
   return d.innerHTML+(n?'':`<option value="" disabled>ยังไม่มีโครงการหรือใบเสนอราคาของ ${esc(nm)}</option>`)+`<option value="*">+ แสดงงานของลูกค้าอื่นด้วย</option>`}}
 document.addEventListener('change',e=>{if(e.target.id!=='mtWork'||e.target.value!=='*')return;e.stopImmediatePropagation();S.mtAllW=!S.mtAllW;render()},true);
+
+// ---- 4.99.89 project options start with their quotation numbers (user 2026-11-29: "เอาเลขใบเสนอราคามาด้วย จะได้ดูง่ายๆ")
+{const f=mtWorkOpts;mtWorkOpts=function(m){const h=f(m),Q=CO().quotes||[];
+  return h.replace(/<option value="p:([^"]+)"([^>]*)>([^<]*)<\/option>/g,(all,id,at,tx)=>{const nos=[...new Set(Q.filter(q=>q.pj===id&&q.no).map(q=>q.no))];
+    return nos.length?`<option value="p:${id}"${at}>${esc(nos.join(', '))} · ${tx}</option>`:all})}}
