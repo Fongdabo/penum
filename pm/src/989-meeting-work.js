@@ -212,3 +212,35 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .mx-k{font-weight:600}.mx-k-cust{background:#fff4dc;color:#8a5a00}.mx-k-in{background:#e6f1f3;color:#1f6f78}.mx-k-sub{background:#efe9fb;color:#5b3ea8}.mx-k-site{background:#e8f4e6;color:#2f6b2a}
 @media (max-width:700px){.mx-g{grid-template-columns:1fr}}
 </style>`);
+
+// ---- 4.99.87 หัวกระดาษ: our letterhead, the employer's (the customer, with a logo kept on the customer), or none for pre-printed paper
+// User 2026-11-29: "มีให้เลือกด้วยว่าจะเอาหัวกระดาษใคร เช่นหัวกระดาษเราหรือของคนที่จ้างเรา". m.lh: own (default) | cust | none.
+const MXLH=[['own','หัวกระดาษบริษัทเรา'],['cust','หัวกระดาษผู้ว่าจ้าง (ลูกค้า)'],['none','ไม่มีหัวกระดาษ (พิมพ์ลงกระดาษหัวจดหมาย)']];
+const mxLh=m=>MXLH.some(x=>x[0]===m.lh)?m.lh:'own';
+const mxCust=m=>m&&m.cust?(CO().customers||[]).find(c=>c.id===m.cust)||null:null;
+function mxLhField(m){const k=mxLh(m),c=mxCust(m);
+  const sel=`<label>หัวกระดาษใบพิมพ์ MOM<select data-p="co.mtgs.${m.id}.lh">${MXLH.map(([v,l])=>`<option value="${v}"${v===k?' selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
+  if(k!=='cust')return sel;
+  const note=!c?'<span class="hint" style="color:#b45309">เลือกลูกค้าก่อน หัวกระดาษจะใช้ชื่อ ที่อยู่ และโลโก้ของลูกค้า</span>'
+    :c.logo?`<span class="mx-lhl"><img src="${esc(c.logo)}" alt="โลโก้ ${esc(c.name||'')}"><button type="button" class="btn ghost sm" data-a="mxLogo" data-c="${c.id}">เปลี่ยนโลโก้</button><button type="button" class="btn ghost sm" data-a="mxLogoDel" data-c="${c.id}">ลบ</button></span>`
+    :`<span class="mx-lhl"><button type="button" class="btn sm" data-a="mxLogo" data-c="${c.id}">+ ใส่โลโก้ของ ${esc(mxCut(c.name,30))}</button><small class="hint">ไม่ใส่ก็ได้ จะใช้ชื่อและที่อยู่แทน</small></span>`;
+  return sel+`<div class="mx-lhn">${note}</div>`}
+ACT.mxLogo=b=>{const c=(CO().customers||[]).find(x=>x.id===b.dataset.c),f=$('#fileIn');if(!c||!f)return;f.accept='image/*';f.multiple=false;
+  f.onchange=async()=>{const file=f.files[0];f.value='';f.onchange=null;if(!file)return;
+    const url=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(file)}),im=new Image();im.src=url;await im.decode().catch(()=>{});
+    const k=Math.min(1,400/Math.max(im.naturalWidth||1,im.naturalHeight||1)),cv=document.createElement('canvas');cv.width=Math.round(im.naturalWidth*k)||1;cv.height=Math.round(im.naturalHeight*k)||1;
+    cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);c.logo=cv.toDataURL('image/png');save();render();toast(`ใส่โลโก้ของ ${c.name||'ลูกค้า'} แล้ว ใช้ได้ทุกประชุมของลูกค้านี้`)};f.click()};
+ACT.mxLogoDel=b=>{const c=(CO().customers||[]).find(x=>x.id===b.dataset.c);if(c&&confirm('ลบโลโก้ของลูกค้านี้?')){delete c.logo;save();render()}};
+{const f=mtOne;mtOne=function(m){const h=f(m);const i=h.indexOf('<label class="w2">ผู้เข้าประชุม');return i<0?h:h.slice(0,i)+mxLhField(m)+h.slice(i)}}
+{const f=PRINT.mtg;PRINT.mtg=id=>{let h=f(id);const m=mtGet(id);if(!m||!h)return h;const k=mxLh(m),C=CO();if(k==='own')return h;
+  const i=h.indexOf('<div class="hd"><div>'),j=i<0?-1:h.indexOf('</div>',i+21);if(i<0||j<0)return h;
+  let left;
+  if(k==='none')left='<div style="height:26mm"></div>';
+  else{const c=mxCust(m)||{};left=`<div style="display:flex;gap:12px;align-items:center">${c.logo?`<img src="${esc(c.logo)}" alt="">`:''}<div><b style="font-size:14px">${esc(c.name||'')}</b>
+    ${c.addr?`<br><small>${esc(c.addr).replace(/\n/g,' ')}</small>`:''}${c.tax?`<br><small>เลขประจำตัวผู้เสียภาษี ${esc(c.tax)}</small>`:''}${c.phone?`<small> · โทร ${esc(c.phone)}</small>`:''}</div></div>`}
+  h=h.slice(0,i+21)+left+h.slice(j);
+  // on the employer's own paper "ร่วมกับลูกค้า" reads wrong: plain title
+  if(k==='cust')h=h.replace('บันทึกการประชุมร่วมกับลูกค้า (Minutes of Meeting)','บันทึกการประชุม (Minutes of Meeting)');
+  // say who wrote it, since the letterhead is not ours
+  return h.replace('<p class="ft">',`<p class="ft">จัดทำโดย ${esc(C.name||'')} · `)}}
+document.head.insertAdjacentHTML('beforeend','<style>.mx-lhn{grid-column:span 2;display:flex;align-items:center;min-height:36px}.mx-lhl{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.mx-lhl img{max-height:34px;max-width:120px;border:1px solid var(--line,#dde3e6);border-radius:4px;padding:2px;background:#fff}@media (max-width:700px){.mx-lhn{grid-column:auto}}</style>');
