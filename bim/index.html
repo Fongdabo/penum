@@ -14650,7 +14650,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=838,V1_NAME='V1.828';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=839,V1_NAME='V1.829';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -68683,6 +68683,35 @@ XC.push(()=>{for(const L of Object.values(P.types||{})){if(!Array.isArray(L))con
   if(Object.keys(n).length)T.fam.mp828=n;else delete T.fam.mp828}}});
 Object.assign(STR,{mp828_bad:['ไม่รู้จักวัสดุ: {0} (ใช้ wood steel chrome glass cloth dark leaf rubber หรือชื่อวัสดุใน Manage > Materials)','Unknown material: {0} (use wood, steel, chrome, glass, cloth, dark, leaf, rubber or a material name from Manage > Materials)']});
 STR.fam_dsl2=STR.fam_dsl2.map((s,i)=>s+(i?' · A material parameter:  Top = material wood  (or a project material by name); a solid takes it with $Top in place of its colour, and each type keeps its own.':' · พารามิเตอร์วัสดุ:  Top = material wood  (หรือชื่อวัสดุในโครงการ) แล้วใส่ $Top แทนสีของรูปทรง แต่ละชนิดตั้งวัสดุเองได้'));
+/* ===== 829 Families in Material Takeoff (Revit: a Material Takeoff counts each family solid by the material it is given, its own or a parameter's) =====
+   Placed furniture and equipment drawn by their own family (V1.168) are counted by solid: a box, cylinder, ball, lying cylinder or extrusion of the
+   family's source, at the element's sizes and with its instance values (V1.826) and material parameters (V1.828).  Each solid goes to the material
+   of its colour code: wood, steel/chrome as metal, glass, cloth, rubber/dark, leaves; a project material (M<id>) by its own name and density;
+   the type's own colour (m, f, F) to "Family (no material)". */
+const FAM829_K={w:'wood',W:'wood',s:'metal',c:'metal',g:'f829g',G:'f829g',k:'f829k',d:'f829r',r:'f829r',p:'f829p',P:'f829p'},
+  FAM829_RHO={f829g:2500,f829k:300,f829r:1200,f829p:700,f829m:MK_RHO.auto};
+/* volume (mm³) and surface (mm²) of one parsed solid; null when it is not one Material Takeoff can measure */
+function fam829VA(q){const PI=Math.PI;switch(q[0]){
+  case'b':{const a=q[4]-q[1],b=q[5]-q[2],c=q[6]-q[3];return{v:a*b*c,a:2*(a*b+b*c+a*c),c:q[7]}}
+  case'c':{const r=q[3],h=q[5]-q[4];return{v:PI*r*r*h,a:2*PI*r*(r+h),c:q[6]}}
+  case's':{const r=q[4];return{v:4/3*PI*r*r*r,a:4*PI*r*r,c:q[5]}}
+  case'x':{const r=q[3],L=Math.hypot(q[2][0]-q[1][0],q[2][1]-q[1][1],q[2][2]-q[1][2]);return{v:PI*r*r*L,a:2*PI*r*(r+L),c:q[4]}}
+  case'P':{const p=q[1],h=q[3]-q[2];let A=0,L=0;for(let i=0;i<p.length;i++){const u=p[i],w=p[(i+1)%p.length];A+=u[0]*w[1]-w[0]*u[1];L+=Math.hypot(w[0]-u[0],w[1]-u[1])}A=Math.abs(A)/2;return{v:A*h,a:2*A+L*h,c:q[4]}}}
+  return null}
+/* the materials of one element: [{k, n, a, v, rho}] */
+function fam829Parts(P0,e){if(e.gx||(e.cat!=='furn'&&e.cat!=='equip'))return[];const T0=typ(P0,e);if(!T0||!T0.fam||!T0.fam.src)return[];const T=ip826T(T0,e),S=compSize(P0,e);
+  let R;try{R=famParse(T,S.w,S.d,S.h)}catch(err){return[]}if(!R||!R.n)return[];const by=new Map();
+  for(const q of R.s){const m=fam829VA(q);if(!m||!(m.v>0))continue;let k,n,rho;const c=String(m.c||'m');
+    if(/^M\d+$/.test(c)){const M=matList().find(x=>x.id===+c.slice(1));if(M){k='#'+M.id;n=M.name;rho=+M.rho>0?+M.rho:MK_RHO[M.base]||MK_RHO.auto}}
+    if(!k){k=FAM829_K[c]||'f829m';n=k.startsWith('f829')?t('mt829_'+k.slice(4)):labM(k);rho=MK_RHO[k]||FAM829_RHO[k]}
+    let r=by.get(k);if(!r)by.set(k,r={k,n,a:0,v:0,rho});r.a+=m.a;r.v+=m.v}
+  return[...by.values()]}
+{const f0=mtakeRows;mtakeRows=function(P0){const rows=f0.apply(this,arguments);if(!P0||!P0.els)return rows;const by=new Map();
+  for(const e of P0.els)for(const m of fam829Parts(P0,e)){const key=m.k+'|'+e.cat;let r=by.get(key);if(!r)by.set(key,r={mat:m.k,lab:m.n,cat:e.cat,area:0,vol:0,rho:m.rho,fam829:1});r.area+=m.a;r.vol+=m.v}
+  if(!by.size)return rows;for(const r of by.values()){r.t=r.vol/1e9*r.rho/1000;rows.push(r)}rows.sort((a,b)=>a.lab.localeCompare(b.lab)||a.cat.localeCompare(b.cat));return rows}}
+Object.assign(STR,{mt829_g:['กระจก (Glass)','Glass'],mt829_k:['ผ้า (Fabric)','Fabric'],mt829_r:['ยาง/พลาสติก (Rubber, plastic)','Rubber, plastic'],mt829_p:['ต้นไม้ (Plant)','Plant'],
+  mt829_m:['Family (ไม่ระบุวัสดุ)','Family (no material)']});
+STR.mk_note=STR.mk_note.map((s,i)=>s+(i?', and of furniture and equipment families by the materials of their solids':' และ Family ของเฟอร์นิเจอร์และเครื่องจักรแยกตามวัสดุของรูปทรง'));
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -71772,6 +71801,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.826 · พารามิเตอร์แบบ Instance ใน Family: พิมพ์ [instance] ท้ายพารามิเตอร์ แล้วแต่ละชิ้นที่วางตั้งค่าเองได้ใน Properties แบบ Revit
 - V1.827 · พารามิเตอร์ของ Family ในตาราง (Schedule): เลือกเป็นช่องได้ ค่า Instance พิมพ์ในตารางได้เลย ค่า Type แสดงอย่างเดียว แบบ Revit
 - V1.828 · พารามิเตอร์วัสดุใน Family: พิมพ์ Top = material wood แล้วใส่ $Top แทนสีของรูปทรง แต่ละชนิดเลือกวัสดุเองได้ รวมวัสดุในโครงการ แบบ Revit
+- V1.829 · Family ในปริมาณวัสดุ (Material Takeoff): เฟอร์นิเจอร์และเครื่องจักรที่สร้างเองนับปริมาตร พื้นที่ และน้ำหนักแยกตามวัสดุของแต่ละรูปทรง แบบ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -72801,6 +72831,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.826 · Instance parameters in families: mark a parameter [instance] and set it on each placed element in Properties, as in Revit
 - V1.827 · Family parameters in schedules: each one can be a field; instance values are typed in the cell, type values are read only, as in Revit
 - V1.828 · Material parameters in families: type Top = material wood and use $Top as a solid's colour; each type picks its own, project materials too, as in Revit
+- V1.829 · Families in Material Takeoff: own furniture and equipment families are counted by the material of each solid (volume, area, weight), as in Revit
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -79702,6 +79733,8 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.829 test API: families in Material Takeoff */
+window.PenumBIM.r829={parts:eid=>fam829Parts(P,IDX.get(eid)),rows:()=>mtakeRows(P).filter(r=>r.fam829)};
 /* V1.828 test API: material parameters */
 window.PenumBIM.r828={mp:id=>mp828Of(famTypes().find(x=>x.id===id)),cols:id=>{const T=famTypes().find(x=>x.id===id);return famParse(T,+T.w||0,+T.d||0,+T.h||0).s.map(q=>q.find((x,i)=>i>0&&typeof x==='string'&&(FAM_COLS.has(x))))},
   rgb:(id,c)=>furnCol(famTypes().find(x=>x.id===id))(c),addMat:(name,color)=>{let id;edit(()=>{if(!Array.isArray(P.mats))P.mats=[];id=P.seq++;P.mats.push({id,name,base:'paint',color})});return id}};
