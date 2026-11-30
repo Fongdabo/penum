@@ -14650,7 +14650,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=894,V1_NAME='V1.884';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=895,V1_NAME='V1.885';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -70142,6 +70142,65 @@ document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.targ
   dlgFilters(true)},true);
 Object.assign(STR,{flt_set884:['ชุดกฎ','Rule set'],flt_addset884:['+ เพิ่มชุดกฎ','+ Add Rule Set'],flt_rmset884:['ลบชุดกฎ','Remove the rule set']});
 {const s=document.createElement('style');s.textContent='#dlg .vfset884{border:1px solid var(--line,#ccd);border-radius:8px;padding:6px 8px;margin:6px 0;background:rgba(127,127,127,.06)}#dlg .vfsh884{display:flex;align-items:center;gap:8px;margin-bottom:4px}#dlg .vfsh884 select{max-width:220px}';document.head.appendChild(s)}
+/* ===== 885 Element borrowing (Revit: editing an element in a workset no one holds borrows that element for you; Borrowers in the Worksets dialog; Relinquish All Mine) =====
+   P.bw885 = {element id: name}: when a signed-in company user (V1.874) changes an element that someone else created, in a workset no one holds
+   (V1.878), that element is borrowed by them (what you create yourself is yours, as in Revit, so it needs no borrowing).  Someone else's change to it is taken back at once and says who has it, until the borrower relinquishes (Relinquish All Mine gives
+   back the borrowed elements as well as the worksets).  No one can make a workset editable while others still borrow elements in it.
+   Like the owners, borrowing is not a change to undo.  Checkout Status / Owners (V1.879) count borrowed elements as their borrower's. */
+const bw885Map=()=>P.bw885&&typeof P.bw885==='object'?P.bw885:null;
+const bw885Of=e=>{const M=bw885Map();return M&&e&&e.id!=null&&M[e.id]?M[e.id]:''};
+function bw885Foreign(){const M=bw885Map();if(!M||!P.ws)return null;const me=ws878Who(),S=new Set();for(const k in M)if(M[k]&&M[k]!==me)S.add(+k);return S.size?S:null}
+let BW885_LAST=null;
+{const f0=edit;edit=fn=>{if(!P.ws)return f0(fn);const me=ws878Who(),F=bw885Foreign(),M0=F?{...P.bw885}:null,before=new Map();
+  for(const e of wsAll())if(e&&e.id!=null&&e.cat!=='part')before.set(e.id,ws878Key(e));
+  let hit=null,ch=[];const u0=undoS.length;
+  f0(()=>{fn();const now=new Map();for(const e of wsAll())if(e&&e.id!=null&&e.cat!=='part')now.set(e.id,e);
+    if(F)for(const id of F){if(!before.has(id))continue;const e=now.get(id);if(!e||ws878Key(e)!==before.get(id)){hit=id;break}}
+    if(!hit&&me)for(const [id,e] of now){const k=before.get(id);if(k!==undefined&&k!==ws878Key(e))ch.push(e)}
+    else ch=[]});
+  if(hit!=null){const nm=M0[hit];if(undoS.length>u0){undo();redoS.pop()}P.bw885=M0;BW885_LAST={id:hit,by:nm};ch=[];toast(t('bw885_held',hit,nm),5000);return}
+  BW885_LAST=null;if(!me||!P.ws)return;
+  /* what was changed or added now belongs to its editor, unless its workset is held (by them: no borrowing needed) */
+  let M=bw885Map();for(const e of ch){if(!wsEl(e))continue;const o=ws878Own(wsOf(e));if(o||(Array.isArray(e.eh874)&&e.eh874[0]===me))continue;if(!M)M=P.bw885={};M[e.id]=me}
+  /* deleted elements are no longer borrowed */
+  if(M){const ids=new Set();for(const e of wsAll())if(e&&e.id!=null)ids.add(e.id);for(const k in M)if(!ids.has(+k))delete M[k];if(!Object.keys(M).length)delete P.bw885}}}
+/* borrowing survives Undo/Redo */
+{const keep=f=>()=>{const m=bw885Map()?JSON.stringify(P.bw885):'';f();if(m)P.bw885=JSON.parse(m);else delete P.bw885};undo=keep(undo);redo=keep(redo)}
+/* Relinquish All Mine also gives back what I borrowed */
+function bw885Rel(){const M=bw885Map(),me=ws878Who();let n=0;if(M&&me)for(const k in M)if(M[k]===me){delete M[k];n++}if(M&&!Object.keys(M).length)delete P.bw885;return n}
+{const f0=ws878Rel;ws878Rel=()=>{const b=bw885Rel(),n=f0();if(b){toast(t('bw885_reld',n,b));saveSoon();refresh()}return n+b}}
+/* a workset cannot be made editable while others borrow elements in it */
+function bw885In(ws){const M=bw885Map(),out=new Map();if(!M)return out;for(const e of wsAll())if(e&&e.id!=null&&M[e.id]&&wsOf(e)===ws)out.set(M[e.id],(out.get(M[e.id])||0)+1);return out}
+{const f0=ws878Take;ws878Take=(id,on)=>{if(on){const me=ws878Who(),B=[...bw885In(id).keys()].filter(n=>n!==me);if(B.length){const w=wsById(id);toast(t('bw885_take',w?w.n:'',B.join(', ')),5000);return false}
+    const r=f0(id,on);if(r&&me){const M=bw885Map();if(M){for(const e of wsAll())if(e&&M[e.id]===me&&wsOf(e)===id)delete M[e.id];if(!Object.keys(M).length)delete P.bw885}}return r}
+  return f0(id,on)}}
+/* the Worksets dialog: Borrowers after Owner */
+{const f0=dlgWorksets;dlgWorksets=(...a)=>{const r=f0(...a);const tb=$('#dlg table.wst');if(!tb||!P.ws)return r;const me=ws878Who();
+  const hn=tb.querySelector('thead th.n');if(hn&&!tb.querySelector('[data-bw885h]'))hn.insertAdjacentHTML('beforebegin',`<th data-bw885h="1">${t('bw885_col')}</th>`);
+  [...tb.querySelectorAll('tbody tr')].forEach((tr,i)=>{const w=P.ws.L[i],td=tr.querySelector('td.n');if(!w||!td||tr.querySelector('[data-bw885]'))return;
+    const B=[...bw885In(w.id)].sort((x,y)=>x[0].localeCompare(y[0])).map(([n,c])=>`<span class="${n===me?'me':'oth'}">${esc(n)} (${c})</span>`).join(', ');
+    td.insertAdjacentHTML('beforebegin',`<td class="bw885" data-bw885="${w.id}">${B}</td>`)});
+  return r}}
+/* Checkout Status / Owners: a borrowed element shows its borrower */
+const bw885Own=e=>bw885Of(e)||ehd879Own(e);
+{const f0=ehd879Holders;ehd879Holders=()=>{const s=new Set(f0()),M=bw885Map();if(M)for(const k in M)if(M[k])s.add(M[k]);return[...s].sort((a,b)=>a.localeCompare(b))}}
+{const f0=wsOv;wsOv=v=>{if(!WS_SCR||!ehd879On(v)||!bw885Map())return f0(v);const H=ehd879Holders(),me=ws878Who(),m=new Map();
+  return e=>{if(!e||e.id==null)return null;let q=m.get(e.id);if(q===undefined){const o=bw885Own(e);const c=!o?EHD879_NONE:v.ehd875===3?(o===me?EHD879_ME:EHD879_OTH):(H.indexOf(o)<0?EHD879_NONE:WS_COL[H.indexOf(o)%WS_COL.length]);q={c,cc:c,ws:1};m.set(e.id,q)}return q}}}
+{const f0=ehd879Rows;ehd879Rows=v=>{if(v.ehd875!==3||!bw885Map())return f0(v);const me=ws878Who();let a=0,b=0,c=0;for(const e of wsAll()){const o=bw885Own(e);if(!o)c++;else if(o===me)a++;else b++}
+  return[[t('ehd879_me',a),EHD879_ME],[t('ehd879_oth',b),EHD879_OTH],[t('ehd879_none',c),EHD879_NONE]]}}
+/* the clean-up: names of up to 60 characters, only elements that still exist, none without worksets */
+XC.push(()=>{if(P.bw885===undefined)return;const M=P.bw885;if(!P.ws||!M||typeof M!=='object'||Array.isArray(M)){delete P.bw885;return}
+  const ids=new Set();for(const e of wsAll())if(e&&e.id!=null)ids.add(String(e.id));
+  for(const k of Object.keys(M)){const s=typeof M[k]==='string'?M[k].trim().slice(0,60):'';if(s&&ids.has(k))M[k]=s;else delete M[k]}if(!Object.keys(M).length)delete P.bw885});
+/* Properties: who borrows the selection */
+XP.push((c,els)=>{if(!P.ws||!bw885Map()||!els.length)return'';const S=new Set(els.map(e=>bw885Of(e)));if(S.size!==1)return'';const b=[...S][0];if(!b)return'';
+  return PR.ro('bw885_p',b+(b===ws878Who()?' '+t('ws878_you'):''))});
+Object.assign(STR,{bw885_col:['ผู้ยืม (Borrowers)','Borrowers'],bw885_p:['ผู้ยืมชิ้นงาน','Borrowed By'],
+  bw885_held:['ชิ้นงาน {0} ถูก {1} ยืมแก้อยู่ จึงยกเลิกการแก้นี้แล้ว ขอให้ {1} คืนสิทธิ์ก่อน','Element {0} is borrowed by {1}, so the change was taken back; ask {1} to relinquish it'],
+  bw885_reld:['คืนสิทธิ์แล้ว ชุดงาน {0} ชุด ชิ้นงานที่ยืม {1} ชิ้น','Relinquished {0} worksets and {1} borrowed elements'],
+  bw885_take:['ถือสิทธิ์ชุดงาน {0} ไม่ได้ เพราะ {1} ยังยืมชิ้นงานในชุดนี้อยู่','Workset {0} cannot be made editable while {1} borrows elements in it']});
+{const s=document.createElement('style');s.textContent='#dlg .wst td.bw885{font-size:12px}#dlg .wst td.bw885 .oth{color:#c0392b;font-weight:600}';document.head.appendChild(s)}
+
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -73287,6 +73346,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.882 · ตัวกรองตามเฟส: ตัวกรองของมุมมอง ตัวกรองเลือก และเลือกชิ้นที่ตรง มีช่องเฟสที่สร้างและเฟสที่รื้อถอน เช่นระบายสีทุกชิ้นที่รื้อในเฟสก่อสร้างใหม่ แบบ Phase Created และ Phase Demolished ในตัวกรองของ Revit
 - V1.883 · ตัวกรองตามพารามิเตอร์ใดก็ได้: กฎของตัวกรองเลือกได้ทุกช่องของตาราง (Schedule) ที่ทุกหมวดของตัวกรองมีร่วมกัน เช่น Type Mark ค่ากันไฟ พารามิเตอร์ของ Family ห้อง หรือผนังที่ฝัง แบบตัวกรองของ Revit
 - V1.884 · ชุดกฎของตัวกรอง: ปุ่มเพิ่มชุดกฎในหน้าตัวกรอง รวมกฎหลายข้อเป็นกลุ่มที่ตั้ง ทุกข้อ หรือ ข้อใดข้อหนึ่ง ของตัวเอง เช่น ผนังอิฐ และ (กันไฟ 2 ชม. หรือ เครื่องหมายขึ้นต้นด้วย F) แบบ Add Rule Set ของ Revit
+- V1.885 · การยืมชิ้นงาน: แก้ชิ้นงานในชุดงานที่ไม่มีใครถือสิทธิ์ ชิ้นนั้นจะถูกยืมโดยผู้แก้ คนอื่นแก้ไม่ได้จนกว่าจะคืนสิทธิ์ มีคอลัมน์ผู้ยืมในหน้าชุดงาน และคืนสิทธิ์ทั้งหมดของฉันคืนชิ้นที่ยืมด้วย แบบ Element Borrowing ของ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -74372,6 +74432,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.882 · Phase filter rules: view filters, selection filters and Select Matching can test Phase Created and Phase Demolished, e.g. to colour everything taken down in New Construction, as Revit's filter rules
 - V1.883 · Filter rules on any parameter: a rule can test every schedule field that all the filter's categories share (Type Mark, fire rating, a family's own parameters, room, host...), as Revit's rule-based filters
 - V1.884 · Filter rule sets: Add Rule Set in the Filters dialog groups rules with their own AND/OR, e.g. brick walls AND (2h rating OR mark begins with F), as Revit's nested rule sets
+- V1.885 · Element borrowing: changing an element in a workset no one holds borrows it for you, others cannot change it until you relinquish; Borrowers column in Worksets, and Relinquish All Mine gives borrowed elements back, as Revit
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -81273,6 +81334,8 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.885 test API: element borrowing */
+window.PenumBIM.r885={map:()=>JSON.parse(JSON.stringify(P.bw885||{})),of:id=>bw885Of(IDX.get(id)||(P.els||[]).find(e=>e.id===id)),last:()=>BW885_LAST,take:(id,on)=>ws878Take(id,on),rel:()=>ws878Rel(),rows:id=>{const v=viewById(id);return v?ehd879Rows(v):null}};
 /* V1.884 test API: filter rule sets */
 window.PenumBIM.r884={match:F=>fltEls(F).map(e=>e.id),clean:R=>fltRules884(R)};
 /* V1.883 test API: filter rules on any parameter */
