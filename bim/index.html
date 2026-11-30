@@ -14650,7 +14650,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=841,V1_NAME='V1.831';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=842,V1_NAME='V1.832';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -68764,6 +68764,32 @@ XC.push(()=>{for(const L of Object.values(P.types||{})){if(!Array.isArray(L))con
   if(Object.keys(n).length)T.fam.tp831=n;else delete T.fam.tp831}}});
 Object.assign(STR,{tp831_txt:['ข้อความ','text'],tp831_tip:['พารามิเตอร์ข้อความ: แต่ละชนิดพิมพ์เองได้','Text parameter: each type has its own']});
 STR.fam_dsl2=STR.fam_dsl2.map((s,i)=>s+(i?' · A text parameter:  Finish = "Laminate grey"  (each type keeps its own; for schedules and tags).':' · พารามิเตอร์ข้อความ:  Finish = "Laminate grey"  (แต่ละชนิดตั้งเองได้ ใช้ในตารางและป้ายกำกับ)'));
+/* ===== 832 Text parameters in Type Catalogs (Revit: a type catalog column  Finish##other##  carries text, such as a finish or a manufacturer) =====
+   Export Type Catalog (V1.177) writes each text parameter (V1.831) as a column  Name##other##  with each type's text, quoted when it holds a comma.
+   Load from a Type Catalog reads a column whose values are not all numbers as text: the dialog shows the text, and loading sets that text parameter
+   (T.fam.tp831) on each type it adds or updates, creating the parameter for the family when it is new. */
+const tp832IsNum=s=>/^\s*-?\d+(?:[.,]\d+)*(?:\.\d+)?\s*$/.test(String(s));
+{const f0=famCatalogCSV;famCatalogCSV=T=>{const s=f0(T),o=tp831Of(T);if(!o)return s;const N=Object.keys(o);if(!N.length)return s;const L=famSibs(T),q=x=>/[",\n]/.test(x)?'"'+String(x).replace(/"/g,'""')+'"':String(x);
+  const ln=s.replace(/\r\n$/,'').split('\r\n');return ln.map((l,i)=>l+','+(i===0?N.map(n=>q(n+'##other##')).join(','):N.map(n=>q((tp831Of(L[i-1])||{})[n]||'')).join(','))).join('\r\n')+'\r\n'}}
+/* the raw cells of a catalog, split as famCatalogParse splits them */
+function tp832Cells(txt){const lines=String(txt||'').replace(/^﻿/,'').split(/\r?\n/).filter(l=>l.trim());if(lines.length<2)return null;const tab=lines[0].includes('\t');
+  const split=l=>{if(tab)return l.split('\t').map(x=>x.trim());const o=[];let c='',qt=false;for(let i=0;i<l.length;i++){const ch=l[i];if(qt){if(ch==='"'){if(l[i+1]==='"'){c+='"';i++}else qt=false}else c+=ch}else if(ch==='"')qt=true;else if(ch===','){o.push(c.trim());c=''}else c+=ch}o.push(c.trim());return o};
+  return lines.slice(1).map(split).filter(r=>r[0])}
+{const f0=famCatalogParse;famCatalogParse=txt=>{const R=f0(txt),C=tp832Cells(txt);if(!C||!R.rows.length)return R;
+  R.cols.forEach((c,j)=>{if(!c||!c.k.startsWith('p:'))return;const raw=C.map(r=>r[j+1]==null?'':String(r[j+1]));if(!raw.some(v=>v.trim()&&!tp832IsNum(v)))return;
+    const nm=c.k.slice(2);R.cols[j]={k:'t:'+nm,mul:1,txt:1};R.rows.forEach((r,i)=>{r.v[j]=tp831Clean(raw[i])})});
+  return R}}
+/* loading: the text columns are kept out of the number parameters, then set on the types */
+{const f0=famCatalogLoad;famCatalogLoad=(T,R,rows)=>{const tc=R.cols.map((c,j)=>c&&c.txt?j:-1).filter(j=>j>=0);if(!tc.length)return f0(T,R,rows);
+  const R2=Object.assign({},R,{cols:R.cols.map(c=>c&&c.txt?null:c)}),o=f0(T,R2,rows);
+  edit(()=>{for(const r of rows){const x=famSibs(T).find(q=>q.name===r.name);if(!x)continue;const m=Object.assign({},tp831Of(x)||{});for(const j of tc)m[R.cols[j].k.slice(2)]=r.v[j]==null?'':String(r.v[j]);x.fam=Object.assign({},x.fam,{tp831:m})}
+    const names=tc.map(j=>R.cols[j].k.slice(2));for(const S of famSibs(T)){const m=Object.assign({},tp831Of(S)||{});let ch=false;for(const n of names)if(m[n]==null){m[n]='';ch=true}if(ch)S.fam=Object.assign({},S.fam,{tp831:m})}});
+  return o}}
+/* the dialog shows the text of those columns (it was written for numbers) */
+{const f0=dlgCatalog;dlgCatalog=(T,txt)=>{const r=f0(T,txt);try{const R=ui.ftCat&&ui.ftCat.R;if(!R||!R.cols.some(c=>c&&c.txt))return r;const vis=R.cols.map((c,j)=>c?j:-1).filter(j=>j>=0);
+    const tb=document.querySelector('#dlg table.tbl');if(!tb)return r;const tr=[...tb.querySelectorAll('tr')];
+    vis.forEach((j,k)=>{if(!R.cols[j].txt)return;const th=tr[0].children[2+k];if(th)th.textContent=R.cols[j].k.slice(2)+' ('+t('tp831_txt')+')';
+      tr.slice(1).forEach((row,i)=>{const td=row.children[2+k];if(td&&R.rows[i]){td.textContent=R.rows[i].v[j]||'';td.classList.remove('n')}})})}catch(e){}return r}}
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -71856,6 +71882,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.829 · Family ในปริมาณวัสดุ (Material Takeoff): เฟอร์นิเจอร์และเครื่องจักรที่สร้างเองนับปริมาตร พื้นที่ และน้ำหนักแยกตามวัสดุของแต่ละรูปทรง แบบ Revit
 - V1.830 · ตารางชนิดใน Family Editor มีคอลัมน์พารามิเตอร์วัสดุ เลือกวัสดุของแต่ละชนิดจากรายการได้เลย รวมวัสดุในโครงการ แบบ Family Types ของ Revit
 - V1.831 · พารามิเตอร์ข้อความใน Family: พิมพ์ Finish = text Laminate แต่ละชนิดตั้งข้อความเองได้ในตารางชนิด ใช้เป็นช่องในตารางและป้ายกำกับ แบบ Revit
+- V1.832 · Type Catalog มีพารามิเตอร์ข้อความ: ส่งออกเป็นคอลัมน์ Finish##other## และโหลดกลับเข้าแต่ละชนิดได้ แบบ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -72888,6 +72915,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.829 · Families in Material Takeoff: own furniture and equipment families are counted by the material of each solid (volume, area, weight), as in Revit
 - V1.830 · The Family Editor's types table has a column per material parameter: pick each type's material from a list, project materials too, as in Revit's Family Types
 - V1.831 · Text parameters in families: type Finish = text Laminate; each type keeps its own text in the types table, for schedules and tags, as in Revit
+- V1.832 · Type Catalogs carry text parameters: exported as Finish##other## columns and loaded back into each type, as in Revit
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -79789,6 +79817,8 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.832 test API: text parameters in type catalogs */
+window.PenumBIM.r832={isNum:s=>tp832IsNum(s)};
 /* V1.831 test API: text parameters */
 window.PenumBIM.r831={tp:id=>tp831Of(famTypes().find(x=>x.id===id))};
 /* V1.830 test API: material parameters in the types table */
