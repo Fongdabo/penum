@@ -14650,7 +14650,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=843,V1_NAME='V1.833';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=844,V1_NAME='V1.834';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -68796,6 +68796,41 @@ const MP833_B={wood:'wood',metal:'metal',f829g:'gloss',f829k:'misc',f829r:'misc'
 {const f0=mtoParts;mtoParts=function(P0,e,Q,tr){if(!e||(e.cat!=='furn'&&e.cat!=='equip'))return f0.apply(this,arguments);
   return fam829Parts(P0,e).map(m=>{let b=MP833_B[m.k]||'misc';if(m.k[0]==='#'){const M=matList().find(x=>x.id===+m.k.slice(1));if(M&&M.base)b=M.base}
     const n=m.k.startsWith('f829')?(tr||t)('mt829_'+m.k.slice(4)):m.k==='wood'||m.k==='metal'?mtoLab(m.k,tr||t):m.n;return{k:m.k,n,b,a:m.a,v:m.v,rho:m.rho,p:0}})}}
+/* ===== 834 Blend and Revolve in families (Revit: Family Editor › Create › Blend and Revolve, beside Extrusion) =====
+   Two more solids for a family's source, in the same units and with the same detail marks (@c @m @f @3) and colours ($name too, V1.828):
+     blend x y w0 d0 z0 w1 d1 z1 [colour]      a rectangle w0 × d0 at z0 blended to w1 × d1 at z1, both centred on x y (a tapered leg, a hood, a hopper)
+     rev x y z0 z1 [colour] : r0 r1 r2 …        a profile turned round the vertical axis at x y: the radii at equal steps from z0 to z1 (a vase, a lamp base)
+   They show in 3D, plan, sections and the editor's preview, nested families move them (V1.172), and Material Takeoff measures them (V1.829). */
+let BR834_PV=0;
+const BR834_RX=/^[ \t]*(blend|taper|rev|revolve)[ \t]/im,BR834_C=new Map();
+function br834Lines(T,W,D,H,det){const F=T.fam||{},src0=String(F.src||''),src=mp828Src(T)||src0,V=famRefs(src,famVars(T,W,D,H)),E=x=>famEval(x,V),lv=(det||'fine')[0],out=[],mine=new Set();
+  src.split('\n').forEach((ln,i)=>{let L=ln.replace(/#.*/,'').trim();if(!L)return;let fl='';L=L.replace(/(^|\s)@([cmf3]+)(?=\s|:|$)/gi,(m,a,b)=>{fl+=b.toLowerCase();return a}).replace(/\s+:/,' :').trim();
+    const w=L.split(':')[0].trim().split(/\s+/),k=(w[0]||'').toLowerCase();if(!['blend','taper','rev','revolve'].includes(k))return;mine.add(i+1);
+    const on=!/[cmf]/.test(fl)||fl.includes(lv),pf=det&&fl.includes('3')?0:1,col=c=>FAM_COLS.has(c)?c:'m';
+    if((k==='blend'||k==='taper')&&w.length>=9){const v=w.slice(1,9).map(E);if(v.every(isFinite)&&v[2]>0&&v[3]>0&&v[5]>0&&v[6]>0&&v[7]>v[4]){out.push({ok:1,on,q:['t',v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7],col(w[9]),pf]});return}}
+    else if((k==='rev'||k==='revolve')&&w.length>=5&&L.includes(':')){const v=w.slice(1,5).map(E),rs=L.split(':').slice(1).join(':').trim().split(/[\s,]+/).filter(Boolean).slice(0,40).map(E);
+      if(v.every(isFinite)&&v[3]>v[2]&&rs.length>=2&&rs.every(r=>isFinite(r)&&r>=0)&&rs.some(r=>r>0)){const n=rs.length-1;out.push({ok:1,on,q:['r',v[0],v[1],v[2],v[3],rs.map((r,j)=>[j/n,r]),1,1,col(w[5]),pf]});return}}
+    out.push({ok:0,no:i+1})});
+  return{out,mine}}
+{const f0=famParse;famParse=function(T,W,D,H,det,...a){const F=T&&T.fam;if(!F||!BR834_RX.test(String(F.src||'')))return f0.apply(this,arguments);
+  const key=famKeyF(F)+'|'+W+'|'+D+'|'+H+'|'+(det||'')+'|'+(BR834_PV?1:0)+'|'+famNestSig(T,0),c0=BR834_C.get(key);if(c0)return c0;
+  const R0=f0.apply(this,arguments),B=br834Lines(T,W,D,H,det),R=Object.assign({},R0,{s:R0.s.slice(),bad:(R0.bad||[]).filter(no=>!B.mine.has(no))});
+  for(const x of B.out){if(!x.ok){R.bad.push(x.no);continue}R.n++;if(!x.on)continue;let q=x.q;
+    if(BR834_PV)q=q[0]==='t'?['b',q[1]-Math.max(q[3],q[6])/2,q[2]-Math.max(q[4],q[7])/2,q[5],q[1]+Math.max(q[3],q[6])/2,q[2]+Math.max(q[4],q[7])/2,q[8],q[9],q[10]]:['c',q[1],q[2],Math.max(...q[5].map(p=>p[1])),q[3],q[4],q[8],q[9]];          // the editor's preview draws boxes and cylinders
+    R.s.push(q)}
+  R.bad.sort((a,b)=>a-b);if(BR834_C.size>300)BR834_C.clear();BR834_C.set(key,R);return R}}
+/* the preview (famSvg) and its extents know boxes and cylinders: during it, a blend is its outer box and a revolve its widest cylinder */
+{const f0=famSvg;famSvg=function(...a){BR834_PV++;try{return f0.apply(this,a)}finally{BR834_PV--}}}
+/* nested in another family: moved and turned with it */
+{const f0=famXf;famXf=(q,ox,oy,oz,a)=>{if(!q||(q[0]!=='t'&&q[0]!=='r'))return f0(q,ox,oy,oz,a);const r=a*Math.PI/180,c=Math.cos(r),s=Math.sin(r),X=ox+q[1]*c-q[2]*s,Y=oy+q[1]*s+q[2]*c,sw=Math.round(a/90)%2!==0;
+  return q[0]==='t'?['t',X,Y,sw?q[4]:q[3],sw?q[3]:q[4],q[5]+oz,sw?q[7]:q[6],sw?q[6]:q[7],q[8]+oz,q[9],q[10]]:['r',X,Y,q[3]+oz,q[4]+oz,q[5],q[6],q[7],q[8],q[9]]}}
+/* Material Takeoff (V1.829): a blend as a prismatoid, a revolve as frustums */
+{const f0=fam829VA;fam829VA=q=>{if(q&&q[0]==='t'){const h=q[8]-q[5],A0=q[3]*q[4],A1=q[6]*q[7],Am=(q[3]+q[6])/2*((q[4]+q[7])/2);
+    return{v:h/6*(A0+A1+4*Am),a:A0+A1+(q[4]+q[7])*Math.hypot(h,(q[6]-q[3])/2)+(q[3]+q[6])*Math.hypot(h,(q[7]-q[4])/2),c:q[9]}}
+  if(q&&q[0]==='r'){const h=q[4]-q[3],P=q[5],k=q[6]*q[7];let v=0,a=0;for(let i=1;i<P.length;i++){const z=(P[i][0]-P[i-1][0])*h,r0=P[i-1][1],r1=P[i][1];v+=Math.PI*z/3*(r0*r0+r0*r1+r1*r1)*k;a+=Math.PI*(r0+r1)*Math.hypot(z,r1-r0)}
+    const r0=P[0][1],r1=P[P.length-1][1];a+=Math.PI*(r0*r0+r1*r1);return{v,a,c:q[8]}}
+  return f0(q)}}
+STR.fam_dsl2=STR.fam_dsl2.map((s,i)=>s+(i?' · Blend: blend x y w0 d0 z0 w1 d1 z1 [colour] · Revolve: rev x y z0 z1 [colour] : r0 r1 r2 … (radii at equal steps from z0 to z1).':' · Blend: blend x y w0 d0 z0 w1 d1 z1 [สี] · Revolve: rev x y z0 z1 [สี] : r0 r1 r2 … (รัศมีทุกระยะเท่ากันจาก z0 ถึง z1)'));
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -71890,6 +71925,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.831 · พารามิเตอร์ข้อความใน Family: พิมพ์ Finish = text Laminate แต่ละชนิดตั้งข้อความเองได้ในตารางชนิด ใช้เป็นช่องในตารางและป้ายกำกับ แบบ Revit
 - V1.832 · Type Catalog มีพารามิเตอร์ข้อความ: ส่งออกเป็นคอลัมน์ Finish##other## และโหลดกลับเข้าแต่ละชนิดได้ แบบ Revit
 - V1.833 · ตารางถอดปริมาณวัสดุ (Material Takeoff) ของเฟอร์นิเจอร์และเครื่องจักร: สร้างเป็นตารางได้ แถวละวัสดุของแต่ละชิ้น พร้อมพารามิเตอร์ของ Family แบบ Revit
+- V1.834 · Blend และ Revolve ใน Family: รูปทรงเรียวจากสี่เหลี่ยมหนึ่งไปอีกสี่เหลี่ยม และรูปทรงหมุนรอบแกนตั้ง เช่นขาโต๊ะเรียว แจกัน ฐานโคม แบบ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -72924,6 +72960,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.831 · Text parameters in families: type Finish = text Laminate; each type keeps its own text in the types table, for schedules and tags, as in Revit
 - V1.832 · Type Catalogs carry text parameters: exported as Finish##other## columns and loaded back into each type, as in Revit
 - V1.833 · Material Takeoff schedules of Furniture and Mechanical Equipment: a row per material of each element, with its family parameters, as in Revit
+- V1.834 · Blend and Revolve in families: a rectangle blended to another, and a profile turned round a vertical axis (tapered legs, vases, lamp bases), as in Revit
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -79825,6 +79862,9 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.834 test API: blend and revolve */
+window.PenumBIM.r834={parse:(id,det)=>{const T=famTypes().find(x=>x.id===id),R=famParse(T,+T.w,+T.d,+T.h,det);return{s:R.s.map(q=>q[0]),bad:R.bad,n:R.n}},va:(id)=>{const T=famTypes().find(x=>x.id===id);return famParse(T,+T.w,+T.d,+T.h).s.map(q=>fam829VA(q))},
+  xf:(q,ox,oy,oz,a)=>famXf(q,ox,oy,oz,a),svg:id=>famSvg(famTypes().find(x=>x.id===id),'fine')};
 /* V1.833 test API: furniture and equipment takeoff schedules */
 window.PenumBIM.r833={cats:()=>MTO_CATS.slice(),parts:eid=>mtoParts(P,IDX.get(eid),QTY(),t)};
 /* V1.832 test API: text parameters in type catalogs */
