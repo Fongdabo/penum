@@ -14649,7 +14649,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=819,V1_NAME='V1.809';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=820,V1_NAME='V1.810';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -68033,6 +68033,50 @@ Object.assign(STR,{bcs809:['ตั้งค่าการประสาน','C
   bc809_mapt:['แต่ละชนิดในลิงก์ตั้งเองได้ใน ตั้งค่าการประสาน','Each linked type can be mapped in Coordination Settings'],
   bc809_pick:['คลิกใกล้วงกลมสีฟ้า (ชิ้นในลิงก์ที่ยังไม่ได้คัดลอก ในชั้นนี้)','Click near a blue ring (a fixture of the link not copied yet, on this level)'],
   bc809_one:['คัดลอก {0} {1} จากลิงก์แล้ว','{0} {1} copied from the link']});
+/* ===== 810 Monitor and Stop Monitoring of fixtures (V1.810; Revit: Copy/Monitor › Monitor, which pairs an element of the project with one of the link
+   that it is to follow, and Stop Monitoring in the element's Properties).  Batch Copy (808) and Copy from Link (809) make new elements; a fixture already
+   in the project could not be paired with its twin in an IFC link.  The Monitor tool (plans): click a light fixture, air terminal, plumbing fixture,
+   sprinkler or device of the project, then the ring of a fixture of the same category in a link: the element keeps mon808 = {l, g, x, y, z} of that product
+   and stays where it is; from then on Coordination Review in Batch Copy lists it when the product moves or goes.  Stop Monitoring (Properties) takes
+   mon808 off and shows the product in the link again. ===== */
+let BM810=null,BMH810=null;
+const bcCan810=e=>!!e&&BC808_C.some(c=>c[0]===e.cat)&&!bcOn808(e)&&P.els.includes(e);
+/* the fixtures of the links on the plan's level, of category cat, not monitored by an element yet */
+const bcFree810=(v,cat)=>{const out=[];for(const e of P.els){if(!oiRaw(e))continue;const R=bcRows808(e),hid=new Set(e.ihp||[]);for(const it of R.S){if(it.cat!==cat||R.done.has(it.g)||hid.has(it.g))continue;const l=bcLv808(it.z0);if(l&&l.id===v.level)out.push({e,it})}}return out};
+const bcNear810=(v,cat,w)=>{if(!w)return null;let b=null,bd=Infinity;const r=Math.max(300,(v.scale||100)*4);for(const q of bcFree810(v,cat)){const d=Math.hypot(q.it.x-w.x,q.it.y-w.y);if(d<r&&d<bd){bd=d;b=q}}return b};
+/* pair element x with fixture it of link e */
+function bcMon810(x,e,it){if(!bcCan810(x)||!e||!it||it.cat!==x.cat)return false;edit(()=>{x.mon808={l:e.id,g:it.g,x:it.x,y:it.y,z:it.z0};e.ihp=[...new Set((e.ihp||[]).concat([it.g]))]});return true}
+/* Stop Monitoring: the elements keep where they are; the products show in their links again */
+function bcStop810(ids){const X=P.els.filter(x=>ids.includes(x.id)&&bcOn808(x));if(!X.length)return 0;
+  edit(()=>{for(const x of X){const L=P.els.find(q=>q.id===x.mon808.l),g=x.mon808.g;delete x.mon808;if(L&&Array.isArray(L.ihp)&&!P.els.some(q=>bcOn808(q)&&q.mon808.l===L.id&&q.mon808.g===g)){L.ihp=L.ihp.filter(k=>k!==g);if(!L.ihp.length)delete L.ihp}}});return X.length}
+XA.bcstop810=()=>{const n=bcStop810([...ui.sel]);toast(n?t('bc810_stopd',n):t('bc810_nostop'),4000);refresh()};
+XT.bcmon810={ok:v=>v.kind==='plan'&&!v.draft&&!v.legend&&v.area==null,on(){ui.sel.clear();ui.hov=null;BM810=null;BMH810=null},hint:()=>t(BM810?'h_bcmon810b':'h_bcmon810'),
+  hov(pn,v,p){const n=navOf(v),w={x:(p.x-n.ox)/n.s,y:(p.y-n.oy)/n.s};const x=BM810&&IDX.get(BM810);
+    if(x){BMH810=bcNear810(v,x.cat,w);return x.id}BMH810=null;const h=hitPlan(v,p),e=h&&IDX.get(h.id);return bcCan810(e)?e.id:null},
+  click(pn,v,p,w){const x=BM810&&IDX.get(BM810);
+    if(!x||!bcCan810(x)){const h=hitPlan(v,p),e=h&&IDX.get(h.id);if(!bcCan810(e)){toast(t(e&&bcOn808(e)?'bc810_already':'bc810_pick1'),4000);return}
+      if(!bcFree810(v,e.cat).length){toast(t('bc810_none',t('cat_'+e.cat)),5000);return}BM810=e.id;ui.sel=new Set([e.id]);refresh();return}
+    const q=bcNear810(v,x.cat,w);if(!q){toast(t('bc810_pick2',t('cat_'+x.cat)),4000);return}
+    if(bcMon810(x,q.e,q.it))toast(t('bc810_done',t('cat_'+x.cat)+' #'+x.id,bcLt809(q.it.n)),5000);BM810=null;BMH810=null;ui.sel=new Set([x.id]);refresh()},
+  esc(){if(BM810){BM810=null;BMH810=null;ui.sel.clear();return true}return false}};
+XPL1.push((ctx,g,v)=>{if(ui.tool!=='bcmon810'||!BM810||v.kind!=='plan'||v.draft||v.legend||v.area!=null)return;const x=IDX.get(BM810);if(!x)return;const A=bcFree810(v,x.cat);ctx.save();
+  for(const q of A){const h=BMH810&&BMH810.it.g===q.it.g;ctx.strokeStyle=h?'#e8590c':'#1971c2';ctx.lineWidth=h?2:1.2;g.circle([q.it.x,q.it.y],h?3:2);ctx.stroke()}
+  if(BMH810&&isFinite(x.x+x.y)){ctx.strokeStyle='#e8590c';ctx.lineWidth=1.2;g.dash([2,1]);g.seg([x.x,x.y],[BMH810.it.x,BMH810.it.y]);g.dash(null)}ctx.restore()});
+/* Properties: Stop Monitoring under the row 808 shows */
+XP.push((c,els)=>{if(!els.length||!els.every(bcOn808))return'';return`<div class="pr"><label></label><div><button class="btn" data-act="bcstop810">${esc(t('a_bcstop810'))}</button></div></div>`});
+for(const id of ['insert','collab']){const A=RIBBON.find(r=>r.id===id);if(!A)continue;for(const pn of A.panels){if(!pn.b)continue;const i=pn.b.indexOf('bcpick809');if(i>=0&&!pn.b.includes('bcmon810'))pn.b.splice(i+1,0,'bcmon810')}}
+Object.assign(BTN,{bcmon810:['links','']});
+/* the Batch Copy dialog: a button for the tool, after Copy from Link */
+{const f0=dlgBc808;dlgBc808=id=>{f0(id);const D=$('#dlg'),ft=D&&D.querySelector('#bcRows')&&D.querySelector('footer');if(!ft||ft.querySelector('[data-bc810]'))return;
+  const b=document.createElement('button');b.className='btn';b.dataset.bc810='mon';b.textContent=t('t_bcmon810');b.addEventListener('click',ev=>{ev.stopPropagation();closeDlg();setTool('bcmon810')});
+  const pk=ft.querySelector('[data-bc809="pick"]');ft.insertBefore(b,pk?pk.nextSibling:ft.firstChild)}}
+Object.assign(STR,{t_bcmon810:['ติดตามชิ้นในลิงก์ (Monitor)','Monitor'],bcmon810:['ติดตาม','Monitor'],a_bcstop810:['เลิกติดตาม (Stop Monitoring)','Stop Monitoring'],
+  h_bcmon810:['คลิกโคม หัวจ่ายลม สุขภัณฑ์ หัวสปริงเกอร์ หรืออุปกรณ์ไฟฟ้าของโครงการ ที่จะให้ติดตามชิ้นในลิงก์ IFC','Click a light fixture, air terminal, plumbing fixture, sprinkler or device of the project that is to follow one in an IFC link'],
+  h_bcmon810b:['คลิกใกล้วงกลมสีฟ้าของชิ้นในลิงก์ที่จะติดตาม (Esc ยกเลิก)','Click near the blue ring of the fixture of the link to follow (Esc cancels)'],
+  bc810_pick1:['คลิกโคม หัวจ่ายลม สุขภัณฑ์ หัวสปริงเกอร์ หรืออุปกรณ์ไฟฟ้าของโครงการก่อน','Click a light fixture, air terminal, plumbing fixture, sprinkler or device of the project first'],
+  bc810_already:['ชิ้นนี้ติดตามชิ้นในลิงก์อยู่แล้ว','This element already monitors one in a link'],bc810_none:['ลิงก์ไม่มี{0}ในชั้นนี้ที่ยังไม่ถูกติดตาม','No {0} of a link on this level is left to monitor'],
+  bc810_pick2:['คลิกใกล้วงกลมสีฟ้า ({0} ในลิงก์)','Click near a blue ring ({0} of the link)'],bc810_done:['{0} ติดตาม {1} ในลิงก์แล้ว','{0} now monitors {1} of the link'],
+  bc810_stopd:['เลิกติดตาม {0} ชิ้น','{0} elements no longer monitored'],bc810_nostop:['ไม่มีชิ้นที่ติดตามลิงก์ในที่เลือก','Nothing selected monitors a link']});
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -70243,6 +70287,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - [[m_ifc]] มีพื้นที่ระบบและโซน (Revit: MEP Space เป็น IfcSpace, HVAC Zone เป็น IfcZone): พื้นที่ระบบที่ปิดล้อมทุกพื้นที่เป็น IfcSpace ตามความสูงของมัน พร้อมชนิดการใช้ โซน และภาระที่คำนวณได้ โซนที่มีสมาชิกเป็น IfcZone รวมพื้นที่ระบบ หรือห้องบนชั้นที่ไม่มีพื้นที่ระบบ
 - [[a_bc808]] (Revit: Copy/Monitor › Coordination Settings และ Batch Copy): แทรก หรือ ทำงานร่วม › คัดลอกชุด คัดลอกโคม หัวจ่ายลม สุขภัณฑ์ สปริงเกอร์ และอุปกรณ์จากลิงก์ IFC เข้าโครงการ แต่ละหมวดเป็นชนิดที่เลือก เมื่อโหลดไฟล์ใหม่ หน้าต่างบอกชิ้นที่ย้ายหรือหายไป และกดยอมรับเพื่อย้ายตาม
 - [[a_bcs809]] (Revit: Copy/Monitor › Coordination Settings): แต่ละหมวดเลือกวิธีคัดลอก (เป็นชุด ทีละชิ้น หรือไม่คัดลอก) และแต่ละชนิดในลิงก์เลือกชนิดของโครงการ (Type Mapping ถ้าชื่อตรงกันจะเลือกให้เอง) [[t_bcpick809]] คัดลอกทีละชิ้น: คลิกใกล้วงกลมสีฟ้าในผัง
+- [[t_bcmon810]] (Revit: Copy/Monitor › Monitor): ในผัง คลิกโคมหรืออุปกรณ์ของโครงการ แล้วคลิกวงกลมสีฟ้าของชิ้นชนิดเดียวกันในลิงก์ IFC ชิ้นของโครงการอยู่ที่เดิม และการทบทวนการติดตามจะบอกเมื่อชิ้นในลิงก์ย้ายหรือหายไป [[a_bcstop810]] ในแผงคุณสมบัติใช้เลิกติดตาม
 > ต่างจาก Revit: หมุนกล่องที่หน้าต่าง Scope Box แทนการเลือกกล่องแล้วใช้คำสั่ง Rotate · ไฟล์ DXF ของแปลนที่หมุนยังวางตามแนวของโครงการ
 [[t_cropsk]] — วาดกรอบ Crop ของแปลนเป็นรูปหลายเหลี่ยมหรือวงกลม (เลือกในแถบตัวเลือก) · [[a_cropreset]] คืนเป็นสี่เหลี่ยม
 [[p_orient]] — ในคุณสมบัติของแปลน เลือก [[or_true]] เพื่อหมุนแปลนให้ทิศเหนือจริงชี้ขึ้นตามมุมที่ตั้งใน [[a_location]] · บนแผ่นงานก็หมุนตาม
@@ -71102,6 +71147,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.807 · ส่งออก IFC มีพื้นที่ระบบ (IfcSpace) พร้อมภาระความร้อน และโซน (IfcZone) แบบ Revit
 - V1.808 · คัดลอกชุด (Batch Copy) โคม หัวจ่ายลม สุขภัณฑ์ สปริงเกอร์ และอุปกรณ์จากลิงก์ IFC พร้อมติดตามการย้าย แบบ Copy/Monitor ของ Revit
 - V1.809 · ตั้งค่าการประสาน (Coordination Settings) ของการคัดลอกจากลิงก์: วิธีคัดลอกต่อหมวด จับคู่ชนิดในลิงก์กับชนิดของโครงการ และเครื่องมือคัดลอกทีละชิ้น แบบ Revit
+- V1.810 · ติดตามชิ้นในลิงก์ (Monitor) ให้โคมและอุปกรณ์ที่มีในโครงการอยู่แล้ว และปุ่มเลิกติดตาม (Stop Monitoring) แบบ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -71250,6 +71296,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - [[m_ifc]] with spaces and zones (Revit: MEP Spaces as IfcSpace, HVAC Zones as IfcZone): every enclosed space is an IfcSpace from its base to its upper limit, with its Space Type, zone and calculated loads; every zone with members is an IfcZone grouping its spaces, or its rooms on levels without spaces
 - [[a_bc808]] (Revit: Copy/Monitor › Coordination Settings and Batch Copy): Insert or Collaborate › Batch Copy copies the light fixtures, air terminals, plumbing fixtures, sprinklers and devices of an IFC link into the project, each category as the type you choose; when the file is loaded again the dialog lists what moved or is gone, and Accept moves the copies
 - [[a_bcs809]] (Revit: Copy/Monitor › Coordination Settings): each category has a Copy Behavior (Allow batch copy, Copy individually, Ignore category) and each type of the link the project type it becomes (Type Mapping; a project type of the same name is taken by itself). [[t_bcpick809]] copies one fixture: click near a blue ring in a plan
+- [[t_bcmon810]] (Revit: Copy/Monitor › Monitor): in a plan, click a fixture of the project, then the blue ring of the same kind of fixture in an IFC link: the element stays where it is and Coordination Review lists it when the linked one moves or goes. [[a_bcstop810]] in Properties ends it
 > Unlike Revit: a box is turned in the Scope Box window, not selected and turned with Rotate · the DXF of a turned plan still lies the way of the project
 [[t_cropsk]] — sketch the crop of a plan as a polygon or a circle (chosen on the options bar) · [[a_cropreset]] makes it a rectangle again
 [[p_orient]] — in the Properties of a plan choose [[or_true]] to turn the plan so that true north, as set in [[a_location]], points up · it is turned on sheets too
@@ -72109,6 +72156,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.807 · Export IFC writes spaces (IfcSpace) with their loads and zones (IfcZone), as Revit does
 - V1.808 · Batch Copy of light fixtures, air terminals, plumbing fixtures, sprinklers and devices from an IFC link, monitored, as Revit's Copy/Monitor
 - V1.809 · Coordination Settings for copying from a link: Copy Behavior per category, Type Mapping of each linked type, and a Copy from Link tool for one fixture at a time, as in Revit
+- V1.810 · Monitor pairs fixtures already in the project with their twins in an IFC link, and Stop Monitoring, as in Revit
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -79008,6 +79056,9 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.810 test API: Monitor */
+window.PenumBIM.r810={free:cat=>bcFree810(activeView(),cat).map(q=>({g:q.it.g,x:q.it.x,y:q.it.y,l:q.e.id})),mon:(id,lk,g)=>{const e=IDX.get(lk),it=bcScan808(e).find(q=>q.g===g);return bcMon810(IDX.get(id),e,it)},
+  stop:ids=>bcStop810(ids),pend:()=>BM810,hover:()=>BMH810?BMH810.it.g:null};
 /* V1.809 test API: Coordination Settings */
 window.PenumBIM.r809={lts:id=>bcLts809(IDX.get(id)),beh:c=>bcBeh809(c),tyOf:(c,n)=>{const T=bcTyOf809({cat:c,n});return T?T.id:null},near:(x,y)=>{const v=activeView(),q=bcNear809(v,{x,y});return q?{g:q.it.g,n:q.it.n,cat:q.it.cat}:null},
   all:()=>bcPickAll809(activeView()).map(q=>({g:q.it.g,cat:q.it.cat,x:q.it.x,y:q.it.y})),set:()=>JSON.parse(JSON.stringify(P.bc809||null)),pick:(x,y)=>{XT.bcpick809.click(null,activeView(),null,{x,y})}};
