@@ -14650,7 +14650,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=909,V1_NAME='V1.899';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=910,V1_NAME='V1.900';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -70635,6 +70635,52 @@ XP.push((c,els)=>{if(c!=='vp'||!els.length)return'';if(!els.every(e=>{const V=vi
 XF.push((cat,o,key,raw)=>{if(key!=='vro899')return false;if(cat!=='vp')return true;const V=viewById(o.view);if(!V||V.kind!=='schedule')return true;const n=+raw;if(n===90||n===-90)o.ro899=n;else delete o.ro899;return true});
 XC.push(()=>{for(const sh of P.views||[]){if(!sh||sh.kind!=='sheet')continue;for(const p of sh.vps||[]){if(!p||p.ro899===undefined)continue;const V=viewById(p.view),n=+p.ro899;if(V&&V.kind==='schedule'&&(n===90||n===-90))p.ro899=n;else delete p.ro899}}});
 
+/* ===== 900 Subcategories of a family's geometry (Revit: Object Styles of a family, a solid or a symbolic line set to a subcategory such as Doors or
+   Hidden Lines, which each view then shows, hides or draws its own way under the category in Visibility/Graphics) =====
+   A line of a furniture or equipment family may end with ^Name (a letter first, no spaces): that part belongs to the subcategory Name.  Every
+   subcategory used by the project's families shows under Furniture or Mechanical Equipment in Visibility/Graphics (VV) as its own row: unticked,
+   plans leave those parts out of every element of the category in that view; a projection line override draws them in its colour, weight or pattern
+   (plans, as the subcategories of doors and windows).  3D, sections and schedules show every part as before.  No new saved key: the marks live in the
+   family's lines, a view's choices in hiddenCats / ov as for any subcategory. */
+const SC900_RE=/(^|\s)\^([A-Za-z_฀-๿][\w฀-๿]{0,29})(?=\s|$)/g,SC900_ST=new Set(['when','else','end','mirror','rotate','copy']),SC900_CATS=['furn','equip'];
+const sc900On=src=>/(^|\s)\^[A-Za-z_฀-๿]/.test(String(src||''));
+/* the subcategory of each line: [{i, b (the line without remark), sub}] */
+function sc900Lines(src){return String(src||'').split('\n').map((ln,i)=>{const ci=ln.indexOf('#'),b=ci>=0?ln.slice(0,ci):ln;let sub=null;b.replace(SC900_RE,(m,a,n)=>{sub=n;return m});return{i,ln,b,sub}})}
+const sc900Of=T=>{if(!T||!T.fam||!sc900On(T.fam.src))return[];const s=new Set();for(const L of sc900Lines(T.fam.src))if(L.sub)s.add(L.sub);return[...s]};
+const sc900Strip=src=>String(src||'').split('\n').map(ln=>{const ci=ln.indexOf('#'),b=ci>=0?ln.slice(0,ci):ln,cm=ci>=0?ln.slice(ci):'';const b2=b.replace(SC900_RE,'$1');return b2===b?ln:b2.replace(/\s+$/,'')+(cm?' '+cm:'')}).join('\n');
+/* the names a category's families use */
+function sc900Cat(c){const s=new Set();for(const T of (P&&P.types&&P.types[c])||[])for(const n of sc900Of(T))s.add(n);return[...s].sort().slice(0,40)}
+/* famParse never sees a mark (outermost wrapper) */
+{const f0=famParse;famParse=(T,...a)=>{const F=T&&T.fam;if(!F||!sc900On(F.src))return f0(T,...a);return f0(Object.assign({},T,{fam:Object.assign({},F,{src:sc900Strip(F.src)})}),...a)}}
+/* Visibility/Graphics: the rows under the category, and their keys among the subcategory keys (so the cleaners keep a view's choices) */
+function sc900Sync(){for(const c of SC900_CATS)for(const n of sc900Cat(c)){const k=c+'.fs900_'+n;if(!VG_SUBK.includes(k))VG_SUBK.push(k);STR['vgs_fs900_'+n]=[n,n]}}
+for(const c of SC900_CATS){const base=Array.isArray(VG_SUB[c])?VG_SUB[c].slice():[];Object.defineProperty(VG_SUB,c,{enumerable:true,configurable:true,get(){sc900Sync();return base.concat(sc900Cat(c).map(n=>'fs900_'+n))}})}
+{const f0=sanitize;sanitize=function(){try{sc900Sync()}catch(e){}return f0.apply(this,arguments)}}
+/* plans: the view being drawn decides which parts are left out; the parts with an override are drawn afterwards in their own style */
+let SC900V=null,SC900X=false;
+{const f0=drawPlan;drawPlan=function(ctx,v,...a){const o=SC900V;SC900V=v;try{return f0.call(this,ctx,v,...a)}finally{SC900V=o}}}
+const sc900Ov=(v,k)=>{const o=v&&v.ov&&v.ov[k];return!!(o&&typeof o==='object'&&Object.keys(o).some(x=>o[x]!=null&&o[x]!==''&&o[x]!==false))};
+/* [names hidden in v, names drawn with an override in v] for a type */
+function sc900State(v,T){const N=sc900Of(T);if(!v||!N.length)return[[],[]];const c=famCat(T),H=[],O=[];for(const n of N){const k=c+'.fs900_'+n;if(catHid(v,c)||catHid(v,k))H.push(n);else if(sc900Ov(v,k))O.push(n)}return[H,O]}
+/* the type with only some lines: keep(sub) says whether a marked line stays; unmarked lines stay unless only is set */
+function sc900Pick(T,drop,only){const src=sc900Lines(T.fam.src).map(L=>{const w=(L.b.trim().split(/\s+/)[0]||'').toLowerCase();if(SC900_ST.has(w)||!L.b.trim())return L.ln;
+    const out=only!=null?L.sub!==only:L.sub&&drop.includes(L.sub);return out?'#'+L.ln.replace(/#/g,''):L.ln}).join('\n');
+  return Object.assign({},T,{fam:Object.assign({},T.fam,{src})})}
+{const f0=furnPlan;furnPlan=(T,...a)=>{if(SC900X||!SC900V||!T||!T.fam||!sc900On(T.fam.src))return f0(T,...a);const [H,O]=sc900State(SC900V,T);if(!H.length&&!O.length)return f0(T,...a);
+  return f0(sc900Pick(T,H.concat(O),null),...a)}}
+/* the parts of one override subcategory, drawn after the element as drawFurn / fxPlanEq draw a family's plan */
+function sc900Draw(g,ctx,e,T,S,k,col,lw,thin,det,n,eq){const F=localF(e),T2=sc900Pick(T,[],n);g.sub('fs900_'+n);SC900X=true;let L;try{L=furnPlan(T2,S.w,S.d,S.h,det||'coarse')}finally{SC900X=false}
+  ctx.lineJoin='round';for(const q of L){const a=q.a;ctx.strokeStyle=k;if(q.k==='l'){ctx.lineWidth=thin;g.seg(F(a[0],a[1]),F(a[2],a[3]));continue}
+    g.path(q.k==='r'?[F(a[0],a[1]),F(a[2],a[1]),F(a[2],a[3]),F(a[0],a[3])]:q.k==='g'?a.map(c=>F(c[0],c[1])):ellPts(F,a[0],a[1],a[2],a[3]));
+    if(q.p===1){if(eq)ctx.globalAlpha=0.7;ctx.fillStyle=col.paper;ctx.fill();ctx.globalAlpha=1}if(q.p===3)g.dash([1.6,1.1]);ctx.lineWidth=q.p===2?thin:lw;ctx.stroke();if(q.p===3)g.dash(null)}
+  ctx.lineJoin='miter';g.sub(null)}
+{const f0=drawFurn;drawFurn=function(g,v,col,H,list,hl){const r=f0.apply(this,arguments);if(!v||!list)return r;const ctx=g.ctx;
+  for(const e of list){if(!e)continue;const T0=typ(P,e);if(!T0||!T0.fam||!sc900On(T0.fam.src))continue;const T=ip826T(T0,e),[,O]=sc900State(v,T0);if(!O.length)continue;
+    const h=hl&&hl(e.id);if(h)continue;g.el(e);const S=compSize(P,e),k=discMode(P,v,e)===1?H.ink:col.ink;for(const n of O)sc900Draw(g,ctx,e,T,S,k,col,g.lw(0.18),g.lw(0.1),v.detail||'coarse',n,false)}return r}}
+{const f0=fxPlanEq;fxPlanEq=function(o){const r=f0.apply(this,arguments);if(!o||!SC900V||o.h||!o.W||!o.W.fam||!sc900On(o.W.fam.src))return r;const [,O]=sc900State(SC900V,o.W);
+  if(O.length){o.g.el(o.e);for(const n of O)sc900Draw(o.g,o.ctx,o.e,o.W,o.S,o.k,o.col,o.g.lw(0.25),o.g.lw(0.13),o.det,n,true)}return r}}
+STR.fam_dsl=STR.fam_dsl.map((s,i)=>s+[' · ^ชื่อ ท้ายบรรทัดใส่ส่วนนั้นในหมวดย่อย (ซ่อนหรือให้สีรายมุมมองใน Visibility/Graphics)',' · ^Name at the end of a line puts that part in a subcategory (hidden or styled per view in Visibility/Graphics)'][i]);
+
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -73795,6 +73841,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.897 · พารามิเตอร์วัสดุแบบ Instance ใน Family: Top = material wood [instance] แล้วแต่ละชิ้นเลือกวัสดุของตัวเองในหน้าคุณสมบัติ สี 3D ถอดปริมาณวัสดุ และตารางตามไปด้วย แบบ Revit
 - V1.898 · เปลี่ยนชื่อพารามิเตอร์ของ Family: ชื่อใหม่ใช้ทุกชนิด ทั้งรูปทรง สูตร ค่าที่แต่ละชิ้นตั้งไว้ และช่องในตาราง แบบ Edit Parameter ของ Revit
 - V1.899 · หมุนตารางบนแผ่นงาน: เลือกตารางบนแผ่นงาน แล้วตั้ง หมุนบนชีต 90° ตามหรือทวนเข็มนาฬิกา ทั้งบนจอ พิมพ์ PDF และ DXF แบบ Rotation on Sheet ของ Revit
+- V1.900 · หมวดย่อยของชิ้นส่วน (Family): ใส่ ^ชื่อ ท้ายบรรทัดรูปทรง แล้วซ่อนหรือให้สีส่วนนั้นรายมุมมองแปลนใน Visibility/Graphics แบบ Object Styles ของ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -74895,6 +74942,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.897 · Instance material parameters in families: Top = material wood [instance], each placed element picks its own material in Properties; 3D, Material Takeoff and schedules follow, as Revit
 - V1.898 · Rename a family parameter: the new name reaches every type, the geometry, formulas, each element's values and schedule fields, as Revit's Edit Parameter
 - V1.899 · Rotation on Sheet for schedules: a schedule on a sheet turns 90° clockwise or counterclockwise, on screen, in print, PDF and DXF, as Revit
+- V1.900 · Family subcategories: end a geometry line with ^Name, then hide or style that part per plan view in Visibility/Graphics, as Revit's Object Styles
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -81796,6 +81844,9 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.900 test API: family subcategories */
+window.PenumBIM.r900={subs:c=>sc900Cat(c),of:id=>{const T=famTypes().find(x=>x.id===id);return T?sc900Of(T):null},plan:(eid,vid)=>{const e=IDX.get(eid),v=viewById(vid);const o=SC900V;SC900V=v;CUR826=e;try{const T=typ(P,e),S=compSize(P,e);return furnPlan(T,S.w,S.d,S.h,'fine').length}finally{SC900V=o;CUR826=null}},
+  parse:id=>{const T=famTypes().find(x=>x.id===id);const R=famParse(T,+T.w||0,+T.d||0,+T.h||0);return{s:R.s.length,bad:R.bad}},vgk:()=>VG_SUBK.filter(k=>k.includes('fs900_'))};
 /* V1.899 test API: Rotation on Sheet for schedules */
 window.PenumBIM.r899={box:id=>{const vp=IDX.get(id),B=vp&&vpBox(vp);return B?{w:B.w,h:B.h,w0:B.w0||null,h0:B.h0||null,rot:B.rot899||0}:null},ro:id=>{const vp=IDX.get(id);return vp?(vp.ro899===undefined?null:vp.ro899):null}};
 /* V1.898 test API: rename a family parameter */
