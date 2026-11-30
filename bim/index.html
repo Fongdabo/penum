@@ -14649,7 +14649,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=817,V1_NAME='V1.807';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=818,V1_NAME='V1.808';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -67901,6 +67901,68 @@ function ifcSp807(Q,C){const {E,G,S,oh,AX,ST,levels,faceSet,shape,pset,prop,qto,
   for(const Z of zoneList(Q)){const ids=[];for(const l of levels){for(const e of zMem793(l.id))if(zOf793(e)===Z.id){const s=e.cat==='space'?sp.get(e.id):IFCSID807.get(e.id);if(s)ids.push(s)}}
     if(!ids.length)continue;const zid=E('IFCZONE('+G('zone807:'+Z.id)+','+oh+','+S(Z.name||'Zone')+',$,'+S('HVAC Zone')+(X3?'':',$')+')');
     E('IFCRELASSIGNSTOGROUP('+G('zrel807:'+Z.id)+','+oh+',$,$,('+ids.join(',')+'),$,'+zid+')')}}
+/* ===== 808 Batch Copy of fixtures from an IFC link (V1.808; Revit: Collaborate › Copy/Monitor › Coordination Settings and Batch Copy, as an MEP engineer copies
+   the light fixtures, air terminals, plumbing fixtures, sprinklers and devices of the architect's model into the MEP model and keeps watch on them).
+   Open IFC (201) makes walls, floors, columns, beams, doors and windows of a link; its fixtures stayed in the link.  Batch Copy lists them by category,
+   with the type of the project each is made as (Coordination Settings: one type to a category, the first one by default), and makes each one an element
+   at the middle of its shape, on the level under it, carrying mon808 = {l: link id, g: GlobalId, x, y, z: where the file had it}.  The link no longer
+   shows what was copied (e.ihp).  When the file is loaded again the dialog lists the copied elements whose product moved in the file (more than 10 mm) or
+   is gone from it: Accept moves them to the new place, as Coordination Review does. ===== */
+const BC808_C=[['light',/^IfcLightFixture/i],['terminal',/^IfcAirTerminal/i],['fixture',/^IfcSanitaryTerminal/i],['sprinkler',/^IfcFireSuppressionTerminal/i],['device',/^Ifc(Outlet|SwitchingDevice|ElectricAppliance|CommunicationsAppliance|Alarm|Sensor)/i]];
+const bc808Cat=cn=>{for(const [c,re] of BC808_C)if(re.test(String(cn||'')))return c;return''};
+const bcTn808=T=>T?(Array.isArray(T.name)?T.name[ui.lang==='en'?1:0]||T.name[0]:T.name)||('#'+T.id):'';
+const bcOn808=e=>!!(e&&e.mon808&&typeof e.mon808==='object');
+/* the fixtures of link e: [{i, g, n, cat, x, y, z0, z1}] at the middle of their shapes in the project */
+function bcScan808(e){const B=oiRaw(e);if(!B)return[];const TR=oiTris(e,B),out=[];
+  B.pr.forEach((p,i)=>{if(!p)return;const cat=bc808Cat((B.L[p[0]]||{}).n);if(!cat)return;const o=TR.get(i);if(!o||o.t.length<9)return;const g=String(p[2]||'');if(!g||g.length>64)return;
+    const b=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];for(let j=0;j<o.t.length;j+=3)for(let k=0;k<3;k++){const v=o.t[j+k];if(v<b[k])b[k]=v;if(v>b[k+3])b[k+3]=v}
+    out.push({i,g,n:String(p[1]||''),cat,x:Math.round((b[0]+b[3])/2),y:Math.round((b[1]+b[4])/2),z0:Math.round(b[2]),z1:Math.round(b[5])})});
+  return out}
+/* the level under height z (the highest at or below it, else the lowest) */
+const bcLv808=z=>{const L=sortedLevels(P);let b=null;for(const l of L)if(l.elev<=z+1&&(!b||l.elev>b.elev))b=l;return b||L[0]};
+/* the height of an element above its level: ceiling things by their underside, the others by their middle */
+const bcOff808=(cat,it,l)=>Math.round((cat==='light'||cat==='terminal'||cat==='sprinkler'?it.z0:(it.z0+it.z1)/2)-l.elev);
+/* Coordination Settings: the type a category is copied as (P.bc808[cat] = type id), else the first type */
+const bcTy808=cat=>{const A=P.types[cat]||[],id=P.bc808&&P.bc808[cat];return A.find(T=>T.id===id)||A[0]||null};
+function bcRows808(e){const done=new Set(P.els.filter(x=>bcOn808(x)&&x.mon808.l===e.id).map(x=>x.mon808.g)),hid=new Set(e.ihp||[]),S=bcScan808(e),by={};
+  for(const c of BC808_C)by[c[0]]={n:0,can:0};for(const it of S){const r=by[it.cat];r.n++;if(!done.has(it.g)&&!hid.has(it.g))r.can++}return{S,by,done,hid}}
+/* copy the fixtures of the categories in cats; returns how many were made */
+function bcCopy808(e,cats){const R=bcRows808(e),mk=R.S.filter(it=>cats.has(it.cat)&&!R.done.has(it.g)&&!R.hid.has(it.g));if(!mk.length)return 0;let n=0;
+  edit(()=>{const gs=[];for(const it of mk){const T=bcTy808(it.cat);if(!T)continue;const l=bcLv808(it.z0);if(!l)continue;
+      P.els.push({id:P.seq++,cat:it.cat,level:l.id,type:T.id,x:it.x,y:it.y,rot:0,off:bcOff808(it.cat,it,l),mon808:{l:e.id,g:it.g,x:it.x,y:it.y,z:it.z0}});gs.push(it.g);n++}
+    if(gs.length)e.ihp=[...new Set((e.ihp||[]).concat(gs))]});
+  return n}
+/* the review: copied elements whose product moved in the file or is gone */
+function bcReview808(e){const S=new Map(bcScan808(e).map(it=>[it.g,it])),rows=[];
+  for(const x of P.els){if(!bcOn808(x)||x.mon808.l!==e.id)continue;const it=S.get(x.mon808.g);if(!it){rows.push({x,st:'gone'});continue}
+    const d=Math.hypot(it.x-x.mon808.x,it.y-x.mon808.y,it.z0-x.mon808.z);if(d>10)rows.push({x,it,st:'moved',d:Math.round(d)})}return rows}
+function bcAccept808(e,rows){let n=0;edit(()=>{for(const r of rows){if(r.st!=='moved')continue;const x=r.x,it=r.it,l=bcLv808(it.z0);if(!l)continue;x.x=it.x;x.y=it.y;x.level=l.id;x.off=bcOff808(x.cat,it,l);x.mon808={l:e.id,g:it.g,x:it.x,y:it.y,z:it.z0};n++}});return n}
+/* the dialog */
+function dlgBc808(id){const L=P.els.filter(oiRaw);if(!L.length){toast(t('oi_nolink'),7000);return}const e=L.find(x=>x.id===+id)||L.find(x=>ui.sel.has(x.id))||L[0],R=bcRows808(e),RV=bcReview808(e);
+  const rows=BC808_C.map(([c])=>{const r=R.by[c],A=P.types[c]||[],T=bcTy808(c);return`<tr data-bc="${c}"><td><label><input type="checkbox" data-bcc="${c}"${r.can&&A.length?' checked':''}${r.can&&A.length?'':' disabled'}> ${esc(t('cat_'+c))}</label></td><td class="n">${r.n}</td><td class="n">${r.can}</td>
+    <td>${A.length?`<select data-bct="${c}">${A.map(x=>`<option value="${x.id}"${T&&x.id===T.id?' selected':''}>${esc(bcTn808(x))}</option>`).join('')}</select>`:`<span class="note">${esc(t('bc808_noty'))}</span>`}</td></tr>`}).join('');
+  const rv=RV.length?`<div class="pg" style="margin:8px -16px 4px;padding-left:16px">${t('bc808_rv')}</div><div class="tblw" style="max-height:28vh"><table class="tbl"><tbody>${RV.map(r=>`<tr><td>${esc(t('cat_'+r.x.cat))} #${r.x.id}</td><td>${esc(r.st==='gone'?t('bc808_gone'):t('bc808_moved',r.d))}</td></tr>`).join('')}</tbody></table></div>`
+    +(RV.some(r=>r.st==='moved')?`<div class="pa" style="padding:0"><button class="btn primary" data-bcx="acc">${t('bc808_acc')}</button></div>`:''):'';
+  const body=`<p class="note">${t('bc808_note')}</p>${L.length>1?`<div class="fr"><label for="bcLink">${t('bc808_link')}</label><select id="bcLink">${L.map(x=>`<option value="${x.id}"${x===e?' selected':''}>${esc(x.name||('#'+x.id))}</option>`).join('')}</select></div>`:''}
+    <table class="tbl" id="bcRows"><thead><tr><th>${t('c_cat')}</th><th class="n">${t('bc808_in')}</th><th class="n">${t('bc808_can')}</th><th>${t('bc808_as')}</th></tr></thead><tbody>${rows}</tbody></table>${rv}`;
+  openDlg(t('a_bc808'),body,`<span style="flex:1"></span><button class="btn" data-close="1">${t('close')}</button><button class="btn primary" data-bcx="copy">${t('bc808_copy')}</button>`,{
+    click(ev){const b=ev.target.closest('[data-bcx]');if(!b)return;const D=$('#dlg');
+      if(b.dataset.bcx==='copy'){const cats=new Set([...D.querySelectorAll('[data-bcc]:checked')].map(x=>x.dataset.bcc));const n=bcCopy808(e,cats);toast(n?t('bc808_done',n):t('bc808_none'),5000);dlgBc808(e.id)}
+      else{const n=bcAccept808(e,bcReview808(e));toast(t('bc808_accd',n),5000);dlgBc808(e.id)}},
+    change(ev){const s=ev.target;if(s.id==='bcLink'){dlgBc808(+s.value);return}const c=s.dataset.bct;if(!c)return;const v=+s.value;edit(()=>{if(!P.bc808||typeof P.bc808!=='object')P.bc808={};P.bc808[c]=v})}})}
+XA.bc808=arg=>dlgBc808(arg);
+XC.push(()=>{if(P.bc808!==undefined){const o=P.bc808&&typeof P.bc808==='object'&&!Array.isArray(P.bc808)?P.bc808:{};for(const k of Object.keys(o))if(!BC808_C.some(c=>c[0]===k)||!(P.types[k]||[]).some(T=>T.id===o[k]))delete o[k];if(Object.keys(o).length)P.bc808=o;else delete P.bc808}
+  for(const e of P.els){if(e.mon808===undefined)continue;const m=e.mon808;if(!m||typeof m!=='object'||typeof m.g!=='string'||!m.g||!isFinite(+m.l)||!P.els.some(x=>x.id===+m.l&&x.cat==='link'))delete e.mon808}});
+/* Properties: a copied element says so */
+XP.push((c,els)=>{if(els.length!==1||!bcOn808(els[0]))return'';const L=P.els.find(x=>x.id===els[0].mon808.l);return PR.ro('bc808_mon',(L&&(L.name||'#'+L.id))||'')});
+for(const id of ['insert','collab']){const A=RIBBON.find(r=>r.id===id);if(!A)continue;for(const pn of A.panels){if(!pn.b)continue;const i=pn.b.indexOf('@copymon');if(i>=0&&!pn.b.includes('@bc808'))pn.b.splice(i+1,0,'@bc808')}}
+Object.assign(BTN,{'@bc808':['links','']});
+Object.assign(STR,{bc808:['คัดลอกชุด','Batch Copy'],a_bc808:['คัดลอกชุดจากลิงก์ IFC (Batch Copy)','Batch Copy'],
+  bc808_note:['โคม หัวจ่ายลม สุขภัณฑ์ หัวสปริงเกอร์ และอุปกรณ์ไฟฟ้าในลิงก์ IFC คัดลอกเป็นชิ้นงานของโครงการได้ทีละหมวด แบบ Copy/Monitor › Batch Copy ของ Revit แต่ละหมวดเลือกชนิดที่จะใช้ (Coordination Settings) ชิ้นที่คัดลอกแล้วถูกติดตาม เมื่อโหลดไฟล์ใหม่จะบอกว่าชิ้นไหนย้ายหรือหายไป','The light fixtures, air terminals, plumbing fixtures, sprinklers and devices of an IFC link can be copied into the project, category by category, as Revit\'s Copy/Monitor › Batch Copy does. Each category takes the type chosen here (Coordination Settings). What is copied is watched: when the file is loaded again, the dialog lists what moved or is gone.'],
+  bc808_link:['ลิงก์','Link'],bc808_in:['ในลิงก์','In the link'],bc808_can:['คัดลอกได้','To copy'],bc808_as:['คัดลอกเป็นชนิด','Copy as type'],bc808_noty:['โครงการยังไม่มีชนิดของหมวดนี้','The project has no type of this category'],
+  bc808_copy:['คัดลอก','Copy'],bc808_done:['คัดลอก {0} ชิ้นจากลิงก์แล้ว','{0} elements copied from the link'],bc808_none:['ไม่มีอะไรให้คัดลอก','Nothing to copy'],
+  bc808_rv:['ทบทวนการติดตาม (Coordination Review)','Coordination Review'],bc808_moved:['ย้ายในไฟล์ {0} มม.','Moved in the file by {0} mm'],bc808_gone:['ไม่มีในไฟล์แล้ว','No longer in the file'],
+  bc808_acc:['ยอมรับการย้าย','Accept the moves'],bc808_accd:['ย้ายตามไฟล์ {0} ชิ้น','{0} elements moved to follow the file'],bc808_mon:['ติดตามจากลิงก์ (Copy/Monitor)','Monitored from link']});
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -70109,6 +70171,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - [[a_warn]] ของพื้นที่ระบบ (Revit: Space is not in a properly enclosed region, Multiple Spaces are in the same enclosed region, Spaces have duplicate Number values): เมื่อย้ายหรือลบผนัง เส้นแบ่งพื้นที่ระบบ หรือย้ายพื้นที่ระบบ คำเตือนจะบอกพื้นที่ระบบที่ไม่เข้ากันแล้ว
 - ป้ายพื้นที่ระบบ (Revit: Space Tag types): ชื่อและปริมาตร ชื่อและความสว่างเฉลี่ย ชื่อและอากาศภายนอก ค่าที่ยังไม่ได้คำนวณแสดงเป็นขีด
 - [[m_ifc]] มีพื้นที่ระบบและโซน (Revit: MEP Space เป็น IfcSpace, HVAC Zone เป็น IfcZone): พื้นที่ระบบที่ปิดล้อมทุกพื้นที่เป็น IfcSpace ตามความสูงของมัน พร้อมชนิดการใช้ โซน และภาระที่คำนวณได้ โซนที่มีสมาชิกเป็น IfcZone รวมพื้นที่ระบบ หรือห้องบนชั้นที่ไม่มีพื้นที่ระบบ
+- [[a_bc808]] (Revit: Copy/Monitor › Coordination Settings และ Batch Copy): แทรก หรือ ทำงานร่วม › คัดลอกชุด คัดลอกโคม หัวจ่ายลม สุขภัณฑ์ สปริงเกอร์ และอุปกรณ์จากลิงก์ IFC เข้าโครงการ แต่ละหมวดเป็นชนิดที่เลือก เมื่อโหลดไฟล์ใหม่ หน้าต่างบอกชิ้นที่ย้ายหรือหายไป และกดยอมรับเพื่อย้ายตาม
 > ต่างจาก Revit: หมุนกล่องที่หน้าต่าง Scope Box แทนการเลือกกล่องแล้วใช้คำสั่ง Rotate · ไฟล์ DXF ของแปลนที่หมุนยังวางตามแนวของโครงการ
 [[t_cropsk]] — วาดกรอบ Crop ของแปลนเป็นรูปหลายเหลี่ยมหรือวงกลม (เลือกในแถบตัวเลือก) · [[a_cropreset]] คืนเป็นสี่เหลี่ยม
 [[p_orient]] — ในคุณสมบัติของแปลน เลือก [[or_true]] เพื่อหมุนแปลนให้ทิศเหนือจริงชี้ขึ้นตามมุมที่ตั้งใน [[a_location]] · บนแผ่นงานก็หมุนตาม
@@ -70966,6 +71029,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.805 · คำเตือนของพื้นที่ระบบแบบ Revit: ไม่ปิดล้อม หลายพื้นที่ระบบในพื้นที่เดียว และเลขซ้ำ
 - V1.806 · ป้ายพื้นที่ระบบแบบใหม่: ชื่อกับปริมาตร ความสว่างเฉลี่ย หรืออากาศภายนอก
 - V1.807 · ส่งออก IFC มีพื้นที่ระบบ (IfcSpace) พร้อมภาระความร้อน และโซน (IfcZone) แบบ Revit
+- V1.808 · คัดลอกชุด (Batch Copy) โคม หัวจ่ายลม สุขภัณฑ์ สปริงเกอร์ และอุปกรณ์จากลิงก์ IFC พร้อมติดตามการย้าย แบบ Copy/Monitor ของ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -71112,6 +71176,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - [[a_warn]] of spaces (Revit: Space is not in a properly enclosed region, Multiple Spaces are in the same enclosed region, Spaces have duplicate Number values): after a wall, a Space Separator or a space moves, the warnings list what no longer fits
 - Space tag labels (Revit: Space Tag types): Name and Volume, Name and Average Estimated Illumination, Name and Outdoor Airflow; what is not worked out shows a dash
 - [[m_ifc]] with spaces and zones (Revit: MEP Spaces as IfcSpace, HVAC Zones as IfcZone): every enclosed space is an IfcSpace from its base to its upper limit, with its Space Type, zone and calculated loads; every zone with members is an IfcZone grouping its spaces, or its rooms on levels without spaces
+- [[a_bc808]] (Revit: Copy/Monitor › Coordination Settings and Batch Copy): Insert or Collaborate › Batch Copy copies the light fixtures, air terminals, plumbing fixtures, sprinklers and devices of an IFC link into the project, each category as the type you choose; when the file is loaded again the dialog lists what moved or is gone, and Accept moves the copies
 > Unlike Revit: a box is turned in the Scope Box window, not selected and turned with Rotate · the DXF of a turned plan still lies the way of the project
 [[t_cropsk]] — sketch the crop of a plan as a polygon or a circle (chosen on the options bar) · [[a_cropreset]] makes it a rectangle again
 [[p_orient]] — in the Properties of a plan choose [[or_true]] to turn the plan so that true north, as set in [[a_location]], points up · it is turned on sheets too
@@ -71969,6 +72034,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.805 · Warnings of spaces, as in Revit: not enclosed, several in one region, and duplicate numbers
 - V1.806 · More space tag labels: name with volume, average illumination or outdoor airflow
 - V1.807 · Export IFC writes spaces (IfcSpace) with their loads and zones (IfcZone), as Revit does
+- V1.808 · Batch Copy of light fixtures, air terminals, plumbing fixtures, sprinklers and devices from an IFC link, monitored, as Revit's Copy/Monitor
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -78868,6 +78934,9 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.808 test API: Batch Copy */
+window.PenumBIM.r808={scan:id=>bcScan808(IDX.get(id)),rows:id=>{const R=bcRows808(IDX.get(id));return R.by},review:id=>bcReview808(IDX.get(id)).map(r=>({id:r.x.id,st:r.st,d:r.d})),
+  copied:()=>P.els.filter(bcOn808).map(e=>JSON.parse(JSON.stringify(e))),links:()=>P.els.filter(oiRaw).map(e=>e.id)};
 /* V1.807 test API: spaces and zones in IFC */
 window.PenumBIM.r807={ifc:o=>ifcText(o||{}).text};
 /* V1.806 test API: more space tag labels */
