@@ -14650,7 +14650,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=829,V1_NAME='V1.819';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=830,V1_NAME='V1.820';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -68365,6 +68365,57 @@ XC.push(()=>{for(const e of P.els){if(e.cat!=='rebar'||!e.rb)continue;const r=e.
   for(const [k,a,b] of [['cl819',10,5000],['co819',1,200],['cr819',1,50]])if(r[k]!==undefined){const v=+r[k];if(!isFinite(v)||v<a||v>b)delete r[k]}}});
 Object.assign(STR,{g_rc819:['งอหลบ (Crank)','Crank'],p_rc819s:['งอหลบที่ต้นเหล็ก (Crank At Start)','Crank At Start'],p_rc819e:['งอหลบที่ปลายเหล็ก (Crank At End)','Crank At End'],
   p_rc819l:['ระยะทาบ (Crank Length)','Crank Length'],p_rc819o:['ระยะหลบ (Crank Offset)','Crank Offset'],p_rc819r:['อัตราลาด 1 ต่อ (Crank Ratio)','Crank Ratio (1 in)'],p_rc819f:['หลบด้านตรงข้าม','Crank the other way']});
+/* ===== 820 Rebar Splice (Revit 2024+: Modify | Structural Rebar > Splice) =====
+   A sketched open bar (V1.501) is cut into bars that lap: at a distance from its start, or every stock length (RB_ST, 10 m) as Revit's splice by rules.
+   The lap (40 × the bar size by default) is centred on the cut; each piece is its own rebar set with the host, size and layout of the bar it came from.
+   The hooks and the crank at the start stay on the first piece, those at the end on the last. "Crank at the lap" sets Crank At End (V1.819) on every
+   piece but the last, so the bar steps aside over the lap (a cranked lap). */
+const RBSP820_S=['hs','hos','hrs520','cs819'],RBSP820_E=['he','hoe','hre520','ce819'];
+const rbsp820Len=sk=>{let L=0;for(let i=1;i<sk.length;i++)L+=Math.hypot(sk[i][0]-sk[i-1][0],sk[i][1]-sk[i-1][1],(sk[i][2]||0)-(sk[i-1][2]||0));return L};
+/* the part of a polyline between lengths a and b from its start */
+function rbsp820Cut(sk,a,b){const out=[],r1=x=>Math.round(x*10)/10,at=(i,t)=>sk[i-1].map((v,k)=>r1(v+(sk[i][k]-v)*t));let s=0;
+  for(let i=1;i<sk.length;i++){const l=Math.hypot(sk[i][0]-sk[i-1][0],sk[i][1]-sk[i-1][1],(sk[i][2]||0)-(sk[i-1][2]||0));if(l<1e-9)continue;const s1=s+l;
+    if(!out.length&&a<s1-1e-6)out.push(at(i,Math.max(0,(a-s)/l)));
+    if(out.length){if(b<=s1+1e-6){out.push(at(i,Math.min(1,(b-s)/l)));break}out.push(sk[i].map(r1))}s=s1}
+  return out.filter((q,i)=>!i||Math.hypot(q[0]-out[i-1][0],q[1]-out[i-1][1],q[2]-out[i-1][2])>0.05)}
+/* [[a, b] …] the pieces of a bar T long: mode 'at' cut at x, 'max' every L; lap the length they share */
+function rbsp820Plan(T,mode,x,L,lap){lap=Math.max(0,+lap||0);if(!(T>0))return null;
+  if(mode==='at'){x=+x;if(!isFinite(x)||x-lap/2<1||x+lap/2>T-1)return null;return[[0,x+lap/2],[x-lap/2,T]]}
+  L=+L;if(!isFinite(L)||L<=lap+1||T<=L+1e-6)return null;const o=[];let s=0;
+  for(let k=0;k<200;k++){const b=Math.min(s+L,T);o.push([s,b]);if(b>=T-1e-6)break;s=b-lap}
+  return o.length>1?o:null}
+const rbsp820One=()=>{const e=rbs504One&&rbs504One();return e&&!e.rb.cl?e:null};
+/* split the set: returns the ids of its pieces, first the bar itself */
+function rbsp820Do(id,o){const e=IDX.get(id);if(!e||e.cat!=='rebar'||!e.rb||e.rb.cl||!Array.isArray(e.rb.sk))return null;const d=rbs501D(e.rb),lap=o.lap==null||o.lap===''?40*d:+o.lap;
+  const T=rbsp820Len(e.rb.sk),pl=rbsp820Plan(T,o.mode==='at'?'at':'max',o.at,o.max==null||o.max===''?RB_ST:o.max,lap);if(!pl)return null;const ids=[];
+  edit(()=>{const src=JSON.parse(JSON.stringify(e)),n=pl.length;
+    pl.forEach(([a,b],i)=>{const q=i?JSON.parse(JSON.stringify(src)):e;if(i){q.id=P.seq++;P.els.push(q)}const sk=rbsp820Cut(src.rb.sk,a,b);if(sk.length<2)return;q.rb.sk=sk;
+      if(i>0)for(const k of RBSP820_S)delete q.rb[k];if(i<n-1){for(const k of RBSP820_E)delete q.rb[k];if(o.crank){q.rb.ce819=1;if(lap>0)q.rb.cl819=Math.round(clamp(lap,10,5000)*10)/10;else delete q.rb.cl819}}
+      ids.push(q.id)})});
+  return ids}
+XA.rbsp820=()=>{const e=rbsp820One();if(!e){toast(t('rbsp820_one'));return}dlgRbsp820(e)};
+function dlgRbsp820(e){const d=rbs501D(e.rb),T=Math.round(rbsp820Len(e.rb.sk)),U=t('u_mm');
+  const row=(lab,h)=>`<tr><td>${esc(t(lab))}</td><td>${h}</td></tr>`,num=(id,v)=>`<input type="number" id="${id}" value="${v}" min="0" step="10" style="width:110px"> ${esc(U)}`;
+  const body=`<p class="note">${esc(t('rbsp820_note',rbName(d),T))}</p><table class="tbl"><tbody>`+
+    row('rbsp820_mode',`<label><input type="radio" name="rbsp820m" value="max" checked> ${esc(t('rbsp820_max'))}</label><br><label><input type="radio" name="rbsp820m" value="at"> ${esc(t('rbsp820_at'))}</label>`)+
+    row('rbsp820_maxl',num('rbsp820L',RB_ST))+row('rbsp820_atl',num('rbsp820X',Math.round(T/2)))+row('rbsp820_lap',num('rbsp820P',40*d)+` <span class="note">(40 × ${d})</span>`)+
+    row('rbsp820_crank',`<input type="checkbox" id="rbsp820C">`)+`</tbody></table><p id="rbsp820Out" class="note"></p>`;
+  const get=()=>({mode:(document.querySelector('input[name="rbsp820m"]:checked')||{}).value||'max',max:$('#rbsp820L').value,at:$('#rbsp820X').value,lap:$('#rbsp820P').value,crank:$('#rbsp820C').checked});
+  const show=()=>{const o=get(),pl=rbsp820Plan(T,o.mode,o.at,o.max,o.lap),el=$('#rbsp820Out'),go=$('#rbsp820Go');if(el){el.textContent=pl?t('rbsp820_n',pl.length,pl.map(p=>Math.round(p[1]-p[0])).join(' + ')):t('rbsp820_none');el.classList.toggle('warn',!pl)}if(go)go.disabled=!pl};
+  openDlg(t('a_rbsp820'),body,`<button class="btn" data-close="1">${t('cancel')}</button><button class="btn primary" id="rbsp820Go" data-sp820="go">${esc(t('a_rbsp820'))}</button>`,
+    {change:show,click(ev){if(ev.target.dataset.sp820!=='go')return;const ids=rbsp820Do(e.id,get());if(!ids){toast(t('rbsp820_none'));return}closeDlg();ui.sel=new Set(ids);refresh();toast(t('rbsp820_done',ids.length))}});
+  for(const id of ['rbsp820L','rbsp820X','rbsp820P']){const el=$('#'+id);if(el)el.addEventListener('input',show)}show()}
+/* the ribbon: Splice next to Edit Sketch; Properties: the same button */
+Object.assign(BTN,{'@rbsp820':[BTN['@tpsplit']?BTN['@tpsplit'][0]:'split','']});
+{const f0=ctxPanels;ctxPanels=()=>{const out=f0();if(ui.tool!=='modify'||!rbsp820One())return out;for(const p of out){if(!p.b)continue;const i=p.b.indexOf('@rbs504edit');if(i>=0){p.b=p.b.slice();p.b.splice(i+1,0,'@rbsp820');break}}return out}}
+{const f0=rbs501Rows;rbs501Rows=els=>{const h=f0(els);if(els.length!==1||!els[0].rb||els[0].rb.cl)return h;const k='data-act="rbs504edit">',i=h.indexOf(k);if(i<0)return h;const j=h.indexOf('</button>',i)+9;
+  return h.slice(0,j)+`<button class="btn" data-act="rbsp820">${esc(t('a_rbsp820'))}</button>`+h.slice(j)}}
+Object.assign(STR,{a_rbsp820:['ต่อทาบเหล็ก (Splice)','Splice'],rbsp820_one:['เลือกชุดเหล็กวาดเองแบบเส้นเปิดหนึ่งชุด','Select one open sketched rebar set'],
+  rbsp820_note:['เหล็ก {0} ยาว {1} มม. แบ่งเป็นหลายเส้นที่ต่อทาบกัน ระยะทาบอยู่กึ่งกลางจุดตัด ขอและงอหลบที่ต้นเหล็กอยู่กับเส้นแรก ที่ปลายอยู่กับเส้นสุดท้าย','The {0} bar, {1} mm long, is cut into bars that lap; the lap is centred on each cut. Hooks and the crank at the start stay on the first bar, those at the end on the last.'],
+  rbsp820_mode:['วิธีตัด','Splice by'],rbsp820_max:['ความยาวเหล็กสูงสุด (ตามความยาวเหล็กท่อน)','Maximum bar length (stock length)'],rbsp820_at:['ตัดที่ระยะจากต้นเหล็ก','At a distance from the start'],
+  rbsp820_maxl:['ความยาวสูงสุด','Maximum length'],rbsp820_atl:['ระยะจากต้นเหล็ก','Distance from start'],rbsp820_lap:['ระยะทาบ (Lap Length)','Lap Length'],
+  rbsp820_crank:['งอหลบที่ระยะทาบ (Crank at the lap)','Crank at the lap'],rbsp820_n:['ได้ {0} เส้น ยาว {1} มม.','{0} bars: {1} mm'],rbsp820_none:['ไม่ต้องตัด หรือค่าไม่ถูกต้อง','Nothing to splice, or the values do not fit'],
+  rbsp820_done:['ต่อทาบแล้ว ได้ {0} ชุดเหล็ก','Spliced into {0} rebar sets']});
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -71445,6 +71496,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.817 · ทำซ้ำ (Array) ในชิ้นส่วนที่สร้างเอง: [N] ท้ายบรรทัด จำนวนชุดตามพารามิเตอร์หรือสูตร แบบ Revit
 - V1.818 · ไซต์ (Sites) ในตำแหน่งที่ตั้ง: วางแบบเดียวกันได้หลายที่ แต่ละไซต์มีพิกัดร่วมของตัวเอง ทำสำเนา เปลี่ยนชื่อ ลบ เลือกไซต์ปัจจุบัน แบบ Revit
 - V1.819 · งอหลบ (Crank) ที่ต้นและปลายของเหล็กที่วาดเอง ระยะทาบ ระยะหลบ และอัตราลาด แบบ Revit
+- V1.820 · ต่อทาบเหล็ก (Rebar Splice): ตัดเหล็กวาดเองเป็นหลายเส้นที่ทาบกัน ตามความยาวเหล็กท่อนหรือที่ระยะที่ต้องการ งอหลบที่ระยะทาบได้ แบบ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -72465,6 +72517,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.817 · Arrays in a family: [N] at the end of a line, the number of copies from a parameter or a formula, as in Revit
 - V1.818 · Sites in Location: the model placed in more than one position, each with its own shared coordinates; duplicate, rename, delete, make current, as in Revit
 - V1.819 · Crank At Start / Crank At End of sketched rebar, with its length, offset and ratio, as in Revit
+- V1.820 · Rebar Splice: cut a sketched bar into lapped bars by stock length or at a distance, with an optional cranked lap, as in Revit
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -79366,6 +79419,8 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.820 test API: rebar splice */
+window.PenumBIM.r820={plan:(...a)=>rbsp820Plan(...a),cut:(sk,a,b)=>rbsp820Cut(sk,a,b),do:(id,o)=>rbsp820Do(id,o),len:id=>rbsp820Len(IDX.get(id).rb.sk)};
 /* V1.819 test API: rebar crank */
 window.PenumBIM.r819={bar:(p,r,d,n)=>rc819Bar(p,r,d,n)};
 /* V1.818 test API: sites */
