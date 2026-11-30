@@ -14650,7 +14650,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=895,V1_NAME='V1.885';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=896,V1_NAME='V1.886';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -70201,6 +70201,53 @@ Object.assign(STR,{bw885_col:['ผู้ยืม (Borrowers)','Borrowers'],bw88
   bw885_take:['ถือสิทธิ์ชุดงาน {0} ไม่ได้ เพราะ {1} ยังยืมชิ้นงานในชุดนี้อยู่','Workset {0} cannot be made editable while {1} borrows elements in it']});
 {const s=document.createElement('style');s.textContent='#dlg .wst td.bw885{font-size:12px}#dlg .wst td.bw885 .oth{color:#c0392b;font-weight:600}';document.head.appendChild(s)}
 
+/* ===== 886 Requests for borrowed elements (Revit: Place Request on an element someone else borrows; Editing Requests, Grant / Deny) =====
+   P.bwrq886 = [{id, by, at}]: a signed-in user asks the borrower of an element (V1.885's P.bw885) for it, with Place Request in Properties.  The
+   borrower sees the requests in the Worksets dialog next to V1.880's workset requests: Grant hands the element over (the requester borrows it now),
+   Deny drops the request.  Not changes to undo, like the borrowing itself; a request goes when the element is given back or no longer borrowed. */
+const bwrq886=()=>Array.isArray(P.bwrq886)?P.bwrq886:[];
+const bwrq886Mine=()=>{const me=ws878Who(),M=bw885Map();return me&&M?bwrq886().filter(r=>M[r.id]===me):[]};
+const bwrq886Has=(id,by)=>bwrq886().some(r=>r.id===id&&r.by===by);
+const bwrq886El=id=>wsAll().find(e=>e&&e.id===id)||null;
+const bwrq886Name=id=>{const e=bwrq886El(id);if(!e)return'#'+id;const n=t('cat_'+e.cat);return(n&&n!=='cat_'+e.cat?n:e.cat)+' #'+id};
+function bwrq886Ask(id){const me=ws878Who(),M=bw885Map(),e=bwrq886El(id);if(!e)return false;if(!me){toast(t('ws878_sign'));return false}
+  const b=M&&M[id];if(!b||b===me){toast(t('bwrq886_free'));return false}if(bwrq886Has(id,me)){toast(t('bwrq886_dup'));return false}
+  P.bwrq886=bwrq886().concat([{id,by:me,at:Date.now()}]);saveSoon();refresh();toast(t('bwrq886_sent',bwrq886Name(id),b),5000);return true}
+function bwrq886Answer(id,by,yes){const me=ws878Who(),M=bw885Map();if(!bwrq886Has(id,by))return false;if(!me||!M||M[id]!==me){toast(t('bwrq886_notmine',(M&&M[id])||'-'));return false}
+  P.bwrq886=bwrq886().filter(r=>yes?r.id!==id:!(r.id===id&&r.by===by));if(!P.bwrq886.length)delete P.bwrq886;
+  if(yes)M[id]=by;saveSoon();refresh();toast(t(yes?'bwrq886_granted':'bwrq886_denied',bwrq886Name(id),by),5000);return true}
+/* only requests to someone who still borrows the element */
+function bwrq886Tidy(){const q=P.bwrq886;if(q===undefined)return;const M=bw885Map(),o=[],seen=new Set();
+  if(P.ws&&M&&Array.isArray(q))for(const r of q){if(!r||typeof r!=='object')continue;const id=Math.round(+r.id),by=typeof r.by==='string'?r.by.trim().slice(0,60):'';
+    if(!M[id]||!by||by===M[id]||seen.has(id+'|'+by))continue;seen.add(id+'|'+by);o.push({id,by,at:isFinite(+r.at)?+r.at:0})}
+  if(o.length)P.bwrq886=o;else delete P.bwrq886}
+XC.push(bwrq886Tidy);
+{const keep=f=>()=>{const q=P.bwrq886?JSON.stringify(P.bwrq886):null;f();if(q)P.bwrq886=JSON.parse(q);else delete P.bwrq886};undo=keep(undo);redo=keep(redo)}
+{const f0=ws878Rel;ws878Rel=()=>{const r=f0();bwrq886Tidy();return r}}
+/* Properties: Place Request under Borrowed By when someone else has the element */
+XP.push((c,els)=>{if(!P.ws||els.length!==1)return'';const e=els[0],b=bw885Of(e),me=ws878Who();if(!b||b===me)return'';const sent=!!me&&bwrq886Has(e.id,me);
+  return`<div class="pa"><button class="btn" data-act="bwask"${sent||!me?' disabled':''}>${t(sent?'bwrq886_sentb':'bwrq886_ask')}</button></div>`});
+XA.bwask=()=>{const s=[...ui.sel];if(s.length!==1){toast(t('bwrq886_one'));return}bwrq886Ask(s[0])};
+/* the Worksets dialog: the borrower's list, under the workset requests */
+{const f0=dlgWorksets;dlgWorksets=(...a)=>{const r=f0(...a);const tb=$('#dlg table.wst');if(!tb||!P.ws)return r;const M=bwrq886Mine();
+  if(M.length&&!$('#dlg .bwrq886')){const at=$('#dlg .wsrq880')||tb.closest('.clr');if(at)at.insertAdjacentHTML('afterend',`<div class="wsbox bwrq886"><b>${t('bwrq886_h')} (${M.length})</b>`
+    +M.map(q=>`<div class="kv"><span>${esc(t('bwrq886_row',q.by,bwrq886Name(q.id),eh874Time(q.at)))}</span><span style="flex:1"></span>`
+      +`<button type="button" class="btn primary" data-bwrq886="yes:${q.id}:${encodeURIComponent(q.by)}">${t('wsrq880_grant')}</button><button type="button" class="btn" data-bwrq886="no:${q.id}:${encodeURIComponent(q.by)}">${t('wsrq880_deny')}</button></div>`).join('')+`</div>`)}
+  return r}}
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-bwrq886]');if(!b||!b.closest('#dlg'))return;e.stopPropagation();
+  const q=b.dataset.bwrq886.split(':');bwrq886Answer(+q[1],decodeURIComponent(q[2]||''),q[0]==='yes');dlgWorksets()},true);
+/* Editing Requests on the ribbon counts both kinds */
+{const f0=XA.wsreq;XA.wsreq=()=>{if(P.ws&&!wsrq880Mine().length&&bwrq886Mine().length){dlgWorksets();return}f0()}}
+{const f0=pressed;pressed=id=>id==='@wsreq'?(wsrq880Mine().length+bwrq886Mine().length)>0:f0(id)}
+/* a refused change says where to ask */
+{const s=STR.bw885_held;if(s&&!/bwrq/.test(String(s[0])))STR.bw885_held=[s[0]+' หรือเลือกชิ้นนั้นแล้วกดขอสิทธิ์ในหน้าคุณสมบัติ',s[1]+', or select it and Place Request in Properties']}
+Object.assign(STR,{bwrq886_ask:['ขอสิทธิ์ชิ้นนี้ (Place Request)','Place Request'],bwrq886_sentb:['ส่งคำขอแล้ว','Requested'],bwrq886_h:['คำขอชิ้นงานที่คุณยืม','Requests for elements you borrow'],
+  bwrq886_sent:['ส่งคำขอ {0} ถึง {1} แล้ว','Request for {0} placed with {1}'],bwrq886_dup:['คุณขอชิ้นนี้ไว้แล้ว','You have already requested this element'],
+  bwrq886_free:['ชิ้นนี้ไม่มีคนอื่นยืม แก้ได้เลย','No one else borrows this element: edit it'],bwrq886_one:['เลือกชิ้นงานหนึ่งชิ้นก่อน','Select one element first'],
+  bwrq886_notmine:['ชิ้นนี้ {0} เป็นผู้ยืม จึงตอบแทนไม่ได้','{0} borrows this element; only they can answer'],
+  bwrq886_row:['{0} ขอ {1} ({2})','{0} asks for {1} ({2})'],
+  bwrq886_granted:['ให้ {0} กับ {1} แล้ว','{0} handed to {1}'],bwrq886_denied:['ไม่ให้ {0} กับ {1}','Request from {1} for {0} denied']});
+
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -73347,6 +73394,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.883 · ตัวกรองตามพารามิเตอร์ใดก็ได้: กฎของตัวกรองเลือกได้ทุกช่องของตาราง (Schedule) ที่ทุกหมวดของตัวกรองมีร่วมกัน เช่น Type Mark ค่ากันไฟ พารามิเตอร์ของ Family ห้อง หรือผนังที่ฝัง แบบตัวกรองของ Revit
 - V1.884 · ชุดกฎของตัวกรอง: ปุ่มเพิ่มชุดกฎในหน้าตัวกรอง รวมกฎหลายข้อเป็นกลุ่มที่ตั้ง ทุกข้อ หรือ ข้อใดข้อหนึ่ง ของตัวเอง เช่น ผนังอิฐ และ (กันไฟ 2 ชม. หรือ เครื่องหมายขึ้นต้นด้วย F) แบบ Add Rule Set ของ Revit
 - V1.885 · การยืมชิ้นงาน: แก้ชิ้นงานในชุดงานที่ไม่มีใครถือสิทธิ์ ชิ้นนั้นจะถูกยืมโดยผู้แก้ คนอื่นแก้ไม่ได้จนกว่าจะคืนสิทธิ์ มีคอลัมน์ผู้ยืมในหน้าชุดงาน และคืนสิทธิ์ทั้งหมดของฉันคืนชิ้นที่ยืมด้วย แบบ Element Borrowing ของ Revit
+- V1.886 · ขอสิทธิ์ชิ้นงานที่ยืม: ชิ้นที่คนอื่นยืมอยู่มีปุ่มขอสิทธิ์ในหน้าคุณสมบัติ ผู้ยืมเห็นคำขอในหน้าชุดงาน กดให้เพื่อส่งต่อชิ้นนั้นหรือไม่ให้ แบบ Place Request ของ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -74433,6 +74481,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.883 · Filter rules on any parameter: a rule can test every schedule field that all the filter's categories share (Type Mark, fire rating, a family's own parameters, room, host...), as Revit's rule-based filters
 - V1.884 · Filter rule sets: Add Rule Set in the Filters dialog groups rules with their own AND/OR, e.g. brick walls AND (2h rating OR mark begins with F), as Revit's nested rule sets
 - V1.885 · Element borrowing: changing an element in a workset no one holds borrows it for you, others cannot change it until you relinquish; Borrowers column in Worksets, and Relinquish All Mine gives borrowed elements back, as Revit
+- V1.886 · Requests for borrowed elements: Place Request in Properties on an element someone else borrows; the borrower grants or denies it in the Worksets dialog, as Revit
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -81334,6 +81383,8 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.886 test API: requests for borrowed elements */
+window.PenumBIM.r886={ask:id=>bwrq886Ask(id),answer:(id,by,yes)=>bwrq886Answer(id,by,yes),list:()=>JSON.parse(JSON.stringify(bwrq886())),mine:()=>bwrq886Mine().map(r=>r.id+':'+r.by)};
 /* V1.885 test API: element borrowing */
 window.PenumBIM.r885={map:()=>JSON.parse(JSON.stringify(P.bw885||{})),of:id=>bw885Of(IDX.get(id)||(P.els||[]).find(e=>e.id===id)),last:()=>BW885_LAST,take:(id,on)=>ws878Take(id,on),rel:()=>ws878Rel(),rows:id=>{const v=viewById(id);return v?ehd879Rows(v):null}};
 /* V1.884 test API: filter rule sets */
