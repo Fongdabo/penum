@@ -12170,7 +12170,7 @@ const fltEls=F=>{const m=fltMatcher(F);return(F.sel?[...P.els,...P.ann,...P.grid
 /* the filters of the project: what is not a filter is dropped; a saved selection keeps only what still exists */
 function fltClean(){if(!P.filters)return;const out=[],seen=new Set();if(Array.isArray(P.filters))for(const F of P.filters){if(!F||typeof F!=='object'||!(F.id>0)||seen.has(F.id))continue;seen.add(F.id);const o={id:F.id,name:String(F.name||'').trim().slice(0,60)||t('flt_new')};
       if(Array.isArray(F.sel))o.sel=[...new Set(F.sel)].filter(id=>IDX.has(id));
-      else{o.cats=(Array.isArray(F.cats)?F.cats:[]).filter(c=>FLT_CATS.includes(c));o.rules=(Array.isArray(F.rules)?F.rules:[]).filter(r=>r&&fltK(r.f)&&FLT_OPS[fltK(r.f)].includes(r.op)).map(r=>({f:r.f,op:r.op,v:r.op==='set'||r.op==='unset'?'':String(r.v==null?'':r.v).slice(0,80)})).slice(0,8);if(F.any)o.any=1}
+      else{o.cats=(Array.isArray(F.cats)?F.cats:[]).filter(c=>FLT_CATS.includes(c));o.rules=fltRules884(F.rules);if(F.any)o.any=1}
       out.push(o)}
   if(out.length)P.filters=out;else delete P.filters}
 /* the filters a view uses that are switched on: [{vis, ov, match}] in the order of the view */
@@ -14650,7 +14650,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=893,V1_NAME='V1.883';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=894,V1_NAME='V1.884';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -70109,6 +70109,39 @@ function sf883Find(k,cats){for(const c of cats||FLT_CATS){const f=sf883Of(c).get
   return r.concat(add.sort((a,b)=>String(fltLabel(a)).localeCompare(String(fltLabel(b)))))}}
 {const f0=fltVal;fltVal=function(e,f){const k=sf883Key(f);if(k==null)return f0.apply(this,arguments);if(!e)return null;const q=sf883Of(e.cat).get(k);if(!q)return null;
   let v;try{v=q.g(e,sf883Ctx())}catch(err){return null}if(v==null||v==='')return null;if(q.num){const n=parseFloat(v);return isFinite(n)?n:null}return typeof v==='object'?null:String(v)}}
+/* ===== 884 Filter rule sets (Revit: Add Rule Set, nested AND/OR groups of rules in a rule-based filter) =====
+   A rule of F.rules may be a set {set:[rules], any:1 when any of them is enough}: e.g. "walls of type Brick AND (Fire Rating = 2h OR Mark begins with F)".
+   One level deep, up to 8 rules in a set; a set with no valid rule is dropped by the clean-up. */
+function fltLeaf884(r){if(!r||typeof r!=='object'||!fltK(r.f)||!FLT_OPS[fltK(r.f)].includes(r.op))return null;return{f:r.f,op:r.op,v:r.op==='set'||r.op==='unset'?'':String(r.v==null?'':r.v).slice(0,80)}}
+function fltRules884(R){const out=[];for(const r of Array.isArray(R)?R:[]){if(r&&Array.isArray(r.set)){const s=r.set.map(fltLeaf884).filter(Boolean).slice(0,8);if(s.length){const o={set:s};if(r.any)o.any=1;out.push(o)}}
+  else{const q=fltLeaf884(r);if(q)out.push(q)}if(out.length>=8)break}return out}
+const fltOne884=r=>{const q=fltPP(r.f),num=fltK(r.f)==='n'?(q&&q.pt!=='len'?1e-6:true):false,want=num?parseFloat(r.v):String(r.v==null?'':r.v).trim().toLowerCase();return e=>fltTest(fltVal(e,r.f),r.op,want,num)};
+{const f0=fltMatcher;fltMatcher=F=>{if(!F||F.sel||!(F.rules||[]).some(r=>r&&r.set))return f0(F);const cats=new Set(F.cats||[]);
+  const R=F.rules.map(r=>{if(r&&r.set){const S=r.set.filter(x=>fltK(x.f)).map(fltOne884);if(!S.length)return()=>true;return r.any?e=>S.some(q=>q(e)):e=>S.every(q=>q(e))}return fltK(r.f)?fltOne884(r):()=>true});
+  return e=>cats.has(e.cat)&&(!R.length||(F.any?R.some(q=>q(e)):R.every(q=>q(e))))}}
+/* the dialog: a set is a box of rows with its own AND/OR; Add Rule Set under the rules */
+{const f0=fltRuleRow;fltRuleRow=(F,r,i)=>{if(!r||!r.set)return f0(F,r,i);
+  const rows=r.set.map((s,j)=>f0(F,s,'X884').split('data-fr="X884:').join(`data-fr884="${i}.${j}:`).split('data-frx="X884"').join(`data-frx884="${i}.${j}"`).split('flDLX884').join(`flDL${i}_${j}`)).join('');
+  return`<div class="vfset884"><div class="vfsh884"><b>${t('flt_set884')}</b><select data-frs884="${i}" aria-label="${t('flt_match')}"><option value="0"${r.any?'':' selected'}>${t('flt_and')}</option><option value="1"${r.any?' selected':''}>${t('flt_or')}</option></select>`
+    +`<span style="flex:1"></span><button type="button" class="x" data-frx="${i}" title="${t('flt_rmset884')}" aria-label="${t('flt_rmset884')}">✕</button></div>${rows}`
+    +`<button type="button" class="btn" data-frsa884="${i}"${r.set.length<8?'':' disabled'}>${t('flt_addrule')}</button></div>`}}
+{const f0=dlgFilters;dlgFilters=(...a)=>{const r=f0(...a);const b=$('#dlg [data-fx="addrule"]');if(b&&!$('#dlg [data-frsn884]')){const F=(P.filters||[]).find(x=>x.id===(ui.fl||{}).sel);
+  b.insertAdjacentHTML('afterend',`<button type="button" class="btn" data-frsn884="1"${F&&(F.rules||[]).length<8?'':' disabled'}>${t('flt_addset884')}</button>`)}return r}}
+const fl884One=fn=>{const id=(ui.fl||{}).sel;fltEdit(a=>{const x=a.find(q=>q.id===id);if(x)fn(x)})};
+document.addEventListener('change',e=>{const el=e.target;if(!el||!el.dataset||!el.closest||!el.closest('#dlg'))return;const d=el.dataset;
+  if(d.frs884!=null){e.stopPropagation();fl884One(x=>{const r=x.rules[+d.frs884];if(r&&r.set){if(el.value==='1')r.any=1;else delete r.any}});dlgFilters(true);return}
+  if(d.fr884){e.stopPropagation();const q=d.fr884.split(':'),ij=q[0].split('.'),i=+ij[0],j=+ij[1];
+    fl884One(x=>{const S=x.rules[i]&&x.rules[i].set,r=S&&S[j];if(!r)return;
+      if(q[1]==='f'){r.f=el.value;const ops=FLT_OPS[fltK(r.f)]||[];if(!ops.includes(r.op))r.op=ops[0];r.v=''}else if(q[1]==='op')r.op=el.value;
+      else if(fltK(r.f)==='n'){const mm=fltU(r.f)!=null?parseFloat(el.value):parseLen(el.value);r.v=isFinite(mm)?String(Math.round(mm*1e4)/1e4):''}else r.v=el.value.trim()});
+    dlgFilters(true);const f=$('#dlg [data-fr884="'+d.fr884+'"]');if(f)f.focus()}},true);
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-frx884],[data-frsa884],[data-frsn884]');if(!b||!b.closest('#dlg'))return;e.stopPropagation();const d=b.dataset;
+  if(d.frsn884){fl884One(x=>{if((x.rules||[]).length<8)x.rules.push({set:[{f:'type',op:'eq',v:''},{f:'mark',op:'eq',v:''}],any:1})})}
+  else if(d.frsa884!=null){fl884One(x=>{const r=x.rules[+d.frsa884];if(r&&r.set&&r.set.length<8)r.set.push({f:'type',op:'eq',v:''})})}
+  else{const ij=d.frx884.split('.'),i=+ij[0],j=+ij[1];fl884One(x=>{const r=x.rules[i];if(r&&r.set){r.set.splice(j,1);if(!r.set.length)x.rules.splice(i,1)}})}
+  dlgFilters(true)},true);
+Object.assign(STR,{flt_set884:['ชุดกฎ','Rule set'],flt_addset884:['+ เพิ่มชุดกฎ','+ Add Rule Set'],flt_rmset884:['ลบชุดกฎ','Remove the rule set']});
+{const s=document.createElement('style');s.textContent='#dlg .vfset884{border:1px solid var(--line,#ccd);border-radius:8px;padding:6px 8px;margin:6px 0;background:rgba(127,127,127,.06)}#dlg .vfsh884{display:flex;align-items:center;gap:8px;margin-bottom:4px}#dlg .vfsh884 select{max-width:220px}';document.head.appendChild(s)}
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -73253,6 +73286,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.881 · ทางเลือกของแบบในตาราง ป้ายกำกับ และตัวกรอง: ทุกหมวดมีช่องทางเลือกของแบบ (ชุด : ทางเลือก หรือแบบหลัก) ใส่ในตารางและป้ายกำกับได้ และเป็นกฎของตัวกรองได้ แบบช่อง Design Option ของ Revit
 - V1.882 · ตัวกรองตามเฟส: ตัวกรองของมุมมอง ตัวกรองเลือก และเลือกชิ้นที่ตรง มีช่องเฟสที่สร้างและเฟสที่รื้อถอน เช่นระบายสีทุกชิ้นที่รื้อในเฟสก่อสร้างใหม่ แบบ Phase Created และ Phase Demolished ในตัวกรองของ Revit
 - V1.883 · ตัวกรองตามพารามิเตอร์ใดก็ได้: กฎของตัวกรองเลือกได้ทุกช่องของตาราง (Schedule) ที่ทุกหมวดของตัวกรองมีร่วมกัน เช่น Type Mark ค่ากันไฟ พารามิเตอร์ของ Family ห้อง หรือผนังที่ฝัง แบบตัวกรองของ Revit
+- V1.884 · ชุดกฎของตัวกรอง: ปุ่มเพิ่มชุดกฎในหน้าตัวกรอง รวมกฎหลายข้อเป็นกลุ่มที่ตั้ง ทุกข้อ หรือ ข้อใดข้อหนึ่ง ของตัวเอง เช่น ผนังอิฐ และ (กันไฟ 2 ชม. หรือ เครื่องหมายขึ้นต้นด้วย F) แบบ Add Rule Set ของ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -74337,6 +74371,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.881 · Design Option in schedules, tags and filters: every category has a Design Option field (Set : Option, or Main Model) for schedules and tags, and a filter rule on it, as Revit's Design Option parameter
 - V1.882 · Phase filter rules: view filters, selection filters and Select Matching can test Phase Created and Phase Demolished, e.g. to colour everything taken down in New Construction, as Revit's filter rules
 - V1.883 · Filter rules on any parameter: a rule can test every schedule field that all the filter's categories share (Type Mark, fire rating, a family's own parameters, room, host...), as Revit's rule-based filters
+- V1.884 · Filter rule sets: Add Rule Set in the Filters dialog groups rules with their own AND/OR, e.g. brick walls AND (2h rating OR mark begins with F), as Revit's nested rule sets
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -81238,6 +81273,8 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.884 test API: filter rule sets */
+window.PenumBIM.r884={match:F=>fltEls(F).map(e=>e.id),clean:R=>fltRules884(R)};
 /* V1.883 test API: filter rules on any parameter */
 window.PenumBIM.r883={fields:cats=>fltFields({cats},'').filter(f=>/^sf:/.test(f)).map(f=>[f,fltLabel(f),fltK(f)]),val:(id,f)=>fltVal(IDX.get(id),f),match:F=>fltEls(F).map(e=>e.id)};
 /* V1.882 test API: phase filter rules */
