@@ -14650,7 +14650,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=889,V1_NAME='V1.879';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=890,V1_NAME='V1.880';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -70032,6 +70032,47 @@ Object.assign(STR,{a_ehchk:['สีตามสถานะการถือส
   ehd879_me:['ฉันถือสิทธิ์ ({0} ชิ้น)','Owned by me ({0})'],ehd879_oth:['คนอื่นถือสิทธิ์ ({0} ชิ้น)','Owned by others ({0})'],ehd879_none:['ไม่มีผู้ถือ ({0} ชิ้น)','Not owned ({0})'],
   ehd879_free:['ไม่มีผู้ถือ','Not owned'],ehd879_on3:['มุมมองนี้ระบายสีตามสถานะการถือสิทธิ์ชุดงาน (บนจอเท่านั้น)','This view is coloured by checkout status (on screen only)'],
   ehd879_on4:['มุมมองนี้ระบายสีตามผู้ถือสิทธิ์ชุดงาน (บนจอเท่านั้น)','This view is coloured by workset owner (on screen only)'],ehd879_off:['ปิดสีของการทำงานร่วม','Worksharing display off']});
+/* ===== 880 Editing Requests (Revit: Place Request when an element is held by someone else; Collaborate > Editing Requests, Grant / Deny) =====
+   P.wsrq880 = [{ws, by, at}]: a signed-in user asks the holder of a workset (V1.878's w.ow) for it.  The holder sees the requests in the Worksets
+   dialog and Collaborate > Editing Requests: Grant hands the workset over (w.ow = the requester), Deny drops the request.  Like the owners, requests
+   are not changes to undo, and they travel with the project when it is saved to the company. */
+const wsrq880=()=>Array.isArray(P.wsrq880)?P.wsrq880:[];
+const wsrq880Mine=()=>{const me=ws878Who();return me?wsrq880().filter(r=>ws878Own(r.ws)===me):[]};
+const wsrq880Has=(ws,by)=>wsrq880().some(r=>r.ws===ws&&r.by===by);
+function wsrq880Ask(ws){const w=wsById(ws),me=ws878Who();if(!w)return false;if(!me){toast(t('ws878_sign'));return false}
+  if(!w.ow||w.ow===me){toast(t('wsrq880_free'));return false}if(wsrq880Has(ws,me)){toast(t('wsrq880_dup',w.n));return false}
+  P.wsrq880=wsrq880().concat([{ws,by:me,at:Date.now()}]);saveSoon();refresh();toast(t('wsrq880_sent',w.n,w.ow),5000);return true}
+function wsrq880Answer(ws,by,yes){const w=wsById(ws),me=ws878Who();if(!w||!wsrq880Has(ws,by))return false;if(!me||w.ow!==me){toast(t('ws878_notmine',w.n,w.ow||'-'));return false}
+  P.wsrq880=wsrq880().filter(r=>yes?r.ws!==ws:!(r.ws===ws&&r.by===by));if(!P.wsrq880.length)delete P.wsrq880;
+  if(yes)w.ow=by;saveSoon();refresh();toast(t(yes?'wsrq880_granted':'wsrq880_denied',w.n,by),5000);return true}
+/* requests survive Undo/Redo like the owners */
+{const keep=f=>()=>{const q=P.wsrq880?JSON.stringify(P.wsrq880):null;f();if(q)P.wsrq880=JSON.parse(q);else delete P.wsrq880};undo=keep(undo);redo=keep(redo)}
+XC.push(()=>{const q=P.wsrq880;if(q===undefined)return;const W=P.ws,o=[],seen=new Set();
+  if(W&&Array.isArray(q))for(const r of q){if(!r||typeof r!=='object')continue;const ws=Math.round(+r.ws),w=W.L.find(x=>x.id===ws),by=typeof r.by==='string'?r.by.trim().slice(0,60):'';
+    if(!w||!w.ow||!by||by===w.ow||seen.has(ws+'|'+by))continue;seen.add(ws+'|'+by);o.push({ws,by,at:isFinite(+r.at)?+r.at:0})}
+  if(o.length)P.wsrq880=o;else delete P.wsrq880});
+/* the Worksets dialog: Request on a workset someone else holds; the holder's list of requests under the table */
+{const f0=dlgWorksets;dlgWorksets=(...a)=>{const r=f0(...a);const tb=$('#dlg table.wst');if(!tb||!P.ws)return r;const me=ws878Who();
+  [...tb.querySelectorAll('tbody tr')].forEach((tr,i)=>{const w=P.ws.L[i],td=tr.querySelector('td.ws878o');if(!w||!td||!w.ow||w.ow===me||td.querySelector('[data-wsrq880]'))return;
+    const sent=!!me&&wsrq880Has(w.id,me);td.insertAdjacentHTML('beforeend',` <button type="button" class="btn" data-wsrq880="ask:${w.id}"${sent||!me?' disabled':''}>${t(sent?'wsrq880_sentb':'wsrq880_ask')}</button>`)});
+  const M=wsrq880Mine(),box=tb.closest('.clr');if(M.length&&box&&!$('#dlg .wsrq880')){
+    box.insertAdjacentHTML('afterend',`<div class="wsbox wsrq880"><b>${t('a_wsreq')} (${M.length})</b>`+M.map(q=>`<div class="kv"><span>${esc(t('wsrq880_row',q.by,wsName(q.ws),eh874Time(q.at)))}</span><span style="flex:1"></span>`
+      +`<button type="button" class="btn primary" data-wsrq880="yes:${q.ws}:${encodeURIComponent(q.by)}">${t('wsrq880_grant')}</button><button type="button" class="btn" data-wsrq880="no:${q.ws}:${encodeURIComponent(q.by)}">${t('wsrq880_deny')}</button></div>`).join('')+`</div>`)}
+  return r}}
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-wsrq880]');if(!b||!b.closest('#dlg'))return;e.stopPropagation();
+  const q=b.dataset.wsrq880.split(':'),ws=+q[1];if(q[0]==='ask')wsrq880Ask(ws);else wsrq880Answer(ws,decodeURIComponent(q[2]||''),q[0]==='yes');dlgWorksets()},true);
+/* a refused change says that a request can be placed */
+{const s=STR.ws878_held;if(s&&!/wsrq/.test(String(s[0])))STR.ws878_held=[s[0]+' หรือกดขอสิทธิ์ในหน้าชุดงาน',s[1]+', or place a request in the Worksets dialog']}
+XA.wsreq=()=>{if(!P.ws){toast(t('ws_none'));return}const n=wsrq880Mine().length;if(!n)toast(t('wsrq880_none'));dlgWorksets()};
+{const R=RIBBON.find(r=>r.id==='collab'),pn=R&&R.panels.find(p=>p&&p.t==='p_wsmc');if(pn&&!pn.b.includes('@wsreq')){const i=pn.b.indexOf('@wsrel');pn.b.splice(i<0?pn.b.length:i+1,0,'@wsreq')}}
+{const f0=pressed;pressed=id=>id==='@wsreq'?wsrq880Mine().length>0:f0(id)}
+Object.assign(BTN,{'@wsreq':['worksets','']});
+Object.assign(STR,{a_wsreq:['คำขอสิทธิ์แก้ไข','Editing Requests'],wsrq880_ask:['ขอสิทธิ์','Request'],wsrq880_sentb:['ส่งคำขอแล้ว','Requested'],
+  wsrq880_sent:['ส่งคำขอสิทธิ์ชุดงาน {0} ถึง {1} แล้ว','Request for workset {0} placed with {1}'],wsrq880_dup:['คุณขอสิทธิ์ชุดงาน {0} ไว้แล้ว','You have already requested workset {0}'],
+  wsrq880_free:['ชุดงานนี้ไม่มีคนอื่นถือสิทธิ์ ติ๊กแก้ไขได้ได้เลย','No one else holds this workset: tick Editable instead'],
+  wsrq880_row:['{0} ขอสิทธิ์ {1} ({2})','{0} asks for workset {1} ({2})'],wsrq880_grant:['ให้','Grant'],wsrq880_deny:['ไม่ให้','Deny'],
+  wsrq880_granted:['ให้ชุดงาน {0} กับ {1} แล้ว','Workset {0} handed to {1}'],wsrq880_denied:['ไม่ให้ชุดงาน {0} กับ {1}','Request from {1} for workset {0} denied'],
+  wsrq880_none:['ไม่มีคำขอถึงคุณ','No editing requests for you']});
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -73172,6 +73213,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.877 · ตัวกรองตามประวัติชิ้นงาน: ตัวกรองของมุมมอง ตัวกรองเลือก และเลือกชิ้นที่ตรง มีช่องสร้างโดย แก้ล่าสุดโดย และแก้ล่าสุดเมื่อ เช่นซ่อนหรือระบายสีงานของคนหนึ่ง หรืองานที่แก้วันนี้ แบบกฎตัวกรองของ Revit
 - V1.878 · ผู้ถือสิทธิ์ชุดงาน: หน้าชุดงานมีช่องแก้ไขได้และผู้ถือสิทธิ์ ติ๊กเพื่อถือสิทธิ์ชุดงานไว้ คนอื่นแก้หรือลบชิ้นในชุดนั้นไม่ได้จนกว่าจะคืนสิทธิ์ ปุ่มคืนสิทธิ์ทั้งหมดของฉันในแท็บทำงานร่วม แบบ Editable และ Owner ของ Revit
 - V1.879 · สีตามสถานะการถือสิทธิ์และผู้ถือสิทธิ์: แท็บทำงานร่วมมีปุ่มใหม่สองปุ่ม ระบายสีชิ้นที่ฉันถือสิทธิ์ (เขียว) คนอื่นถือ (ส้ม) ไม่มีผู้ถือ (เทา) หรือสีตามชื่อผู้ถือแต่ละคน แบบ Checkout Status และ Owners ของ Revit
+- V1.880 · คำขอสิทธิ์แก้ไข: ชุดงานที่คนอื่นถือสิทธิ์มีปุ่มขอสิทธิ์ ผู้ถือเห็นคำขอในหน้าชุดงานและปุ่มคำขอสิทธิ์แก้ไขในแท็บทำงานร่วม กดให้เพื่อส่งต่อสิทธิ์ หรือไม่ให้ แบบ Place Request และ Editing Requests ของ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -74252,6 +74294,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.877 · Filter rules on element history: view filters, rule-based selection filters and Select Matching can test Created By, Last Updated By and Last Updated, to hide or colour one person's work or today's changes, as Revit's filter rules
 - V1.878 · Workset owners: the Worksets dialog has Editable and Owner columns; a workset you make editable is yours, and nobody else can change or delete its elements until you give it back; Relinquish All Mine on the Collaborate tab, as Revit's workset ownership
 - V1.879 · Worksharing Display, Checkout Status and Owners: two new Collaborate buttons colour what you hold green, what others hold amber and the rest grey, or each holder in their own colour, as Revit's displays
+- V1.880 · Editing Requests: a workset someone else holds has a Request button; the holder sees the requests in the Worksets dialog and under Collaborate > Editing Requests, and grants (hands the workset over) or denies them, as Revit's Place Request
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -81153,6 +81196,8 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.880 test API: editing requests */
+window.PenumBIM.r880={ask:ws=>wsrq880Ask(ws),answer:(ws,by,yes)=>wsrq880Answer(ws,by,yes),list:()=>JSON.parse(JSON.stringify(wsrq880())),mine:()=>wsrq880Mine().map(r=>[r.ws,r.by])};
 /* V1.879 test API: checkout status and owners display */
 window.PenumBIM.r879={col:id=>{const v=activeView();const prev=WS_SCR;WS_SCR=1;try{const f=wsOv(v);const e=IDX.get(id);const q=f&&e?f(e):null;return q?q.c:null}finally{WS_SCR=prev}},rows:()=>ehd879Rows(activeView()),mode:()=>(activeView()||{}).ehd875||0};
 /* V1.878 test API: workset owners */
