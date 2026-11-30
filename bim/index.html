@@ -12151,7 +12151,7 @@ function ovSet(v,c,k,val){edit(()=>{const o=Object.assign({},v.ov||{}),q=Object.
 function eovSet(v,ids,k,val){edit(()=>{const o=Object.assign({},v.eov||{});for(const id of ids){const q=Object.assign({},o[id]||{});if(val==null||val===''||val===0||val===false)delete q[k];else q[k]=val===true?1:val;o[id]=q}v.eov=o})}
 /* ---------- filters ---------- */
 const FLT_CATS=['mass','wall','door','window','opening','shaft','column','beam','bsys','truss','footing','wfoot','floor','ceiling','roof','stair','ramp','railing','furn','mtext','room','duct','riser','ductacc','terminal','equip','pipe','pipeacc','fixture','sprinkler','tray','conduit','eequip','light','device'];
-const fltPP=f=>typeof f==='string'&&f.slice(0,3)==='pp:'?ppList(P).find(q=>q.id===f.slice(3))||null:null,fltK=f=>FLT_F[f]||(fltPP(f)?(fltPP(f).pt==='text'?'s':'n'):undefined),fltLabel=f=>{const q=fltPP(f);return q?q.name:t('ff_'+f)},
+let fltPP=f=>typeof f==='string'&&f.slice(0,3)==='pp:'?ppList(P).find(q=>q.id===f.slice(3))||null:null,fltK=f=>FLT_F[f]||(fltPP(f)?(fltPP(f).pt==='text'?'s':'n'):undefined),fltLabel=f=>{const q=fltPP(f);return q?q.name:t('ff_'+f)},
   fltFields=(F,cur)=>Object.keys(FLT_F).concat(ppList(P).filter(q=>'pp:'+q.id===cur||!F||!(F.cats||[]).length||q.cats.some(c=>F.cats.includes(c))).map(q=>'pp:'+q.id)),
   fltU=f=>{if(f==='str')return'1 = '+t('o_yes')+' · 0 = '+t('o_no');if(FLT_MM.has(f))return t('u_mm');const q=fltPP(f);return q&&q.pt!=='len'?(q.pt==='area'?'m²':q.pt==='yn'?'1 = '+t('o_yes')+' · 0 = '+t('o_no'):''):null};          /* a project parameter is a field of a rule as well ('pp:' + its id), as in Revit; fltU: the unit a number is typed in when it is not a length of the project */
 const FLT_F={type:'s',level:'s',mark:'s',name:'s',comment:'s',sys:'s',str:'n',w:'n',height:'n',dia:'n',off:'n',len:'n'},FLT_OPS={s:['eq','ne','has','nhas','begins','ends','set','unset'],n:['eq','ne','gt','ge','lt','le','set','unset']},FLT_MM=new Set(['w','height','dia','off']);          // FLT_MM: sizes, typed and shown in millimetres as Properties shows them; a length follows the unit of the project
@@ -14650,7 +14650,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=892,V1_NAME='V1.882';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=893,V1_NAME='V1.883';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -70090,6 +70090,25 @@ FLT_F.phc882='s';FLT_F.phd882='s';
 {const f0=fltVal;fltVal=function(e,f){if(f==='phc882'||f==='phd882'){if(!e||!phased(e))return null;
   if(f==='phc882')return phName(P,e.ph||'new',t);return e.cat==='room'||e.cat==='area'||!e.dem?null:phName(P,e.dem,t)||null}return f0.apply(this,arguments)}}
 Object.assign(STR,{ff_phc882:['เฟสที่สร้าง (Phase Created)','Phase Created'],ff_phd882:['เฟสที่รื้อถอน (Phase Demolished)','Phase Demolished']});
+/* ===== 883 Filter rules on any schedule parameter (Revit: a rule-based filter offers every parameter its categories share) =====
+   Beside the fixed rule fields, the Filters dialog now offers each schedule field (sfAll) that all the filter's categories have, as 'sf:<key>' rules:
+   e.g. Type Mark, Fire Rating, a family's own parameters, Host, Assembly, Room.  Numbers compare as numbers, the rest as text.
+   Fields already offered (type, level, mark, name, comment...) and project parameters (pp:) are not repeated. */
+const SF883_SKIP=new Set(['cat','count','type','level','mark','name','comment','str','grp']);
+let SF883={v:-1,p:null,m:new Map(),x:null};
+function sf883Of(cat){if(SF883.v!==VER||SF883.p!==P)SF883={v:VER,p:P,m:new Map(),x:null};let r=SF883.m.get(cat);
+  if(!r){r=new Map();try{for(const f of sfAll(P,cat,t)){if(!f||!f.k||SF883_SKIP.has(f.k)||FLT_F[f.k]||/^pp[_:]/.test(f.k)||typeof f.g!=='function')continue;if(!r.has(f.k))r.set(f.k,f)}}catch(err){}SF883.m.set(cat,r)}return r}
+const sf883Ctx=()=>{if(SF883.v!==VER||SF883.p!==P)sf883Of('wall');if(!SF883.x){try{SF883.x=sfCtx(P,t,new Map())}catch(err){SF883.x={tr:t,Q:new Map()}}}return SF883.x};
+const sf883Key=f=>typeof f==='string'&&f.slice(0,3)==='sf:'?f.slice(3):null;
+function sf883Find(k,cats){for(const c of cats||FLT_CATS){const f=sf883Of(c).get(k);if(f)return f}return null}
+{const f0=fltK;fltK=f=>{const k=sf883Key(f);if(k==null)return f0(f);const q=sf883Find(k);return q?(q.num?'n':'s'):undefined}}
+{const f0=fltLabel;fltLabel=f=>{const k=sf883Key(f);if(k==null)return f0(f);const q=sf883Find(k);return q?String(q.l||k):k}}
+{const f0=fltFields;fltFields=(F,cur)=>{const r=f0(F,cur),cats=F&&F.cats&&F.cats.length?F.cats:null;if(!cats)return r;let keys=null;
+  for(const c of cats){const s=new Set(sf883Of(c).keys());keys=keys?new Set([...keys].filter(k=>s.has(k))):s}
+  const add=[...(keys||[])].map(k=>'sf:'+k);const ck=sf883Key(cur);if(ck!=null&&!add.includes(cur))add.push(cur);
+  return r.concat(add.sort((a,b)=>String(fltLabel(a)).localeCompare(String(fltLabel(b)))))}}
+{const f0=fltVal;fltVal=function(e,f){const k=sf883Key(f);if(k==null)return f0.apply(this,arguments);if(!e)return null;const q=sf883Of(e.cat).get(k);if(!q)return null;
+  let v;try{v=q.g(e,sf883Ctx())}catch(err){return null}if(v==null||v==='')return null;if(q.num){const n=parseFloat(v);return isFinite(n)?n:null}return typeof v==='object'?null:String(v)}}
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -73233,6 +73252,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.880 · คำขอสิทธิ์แก้ไข: ชุดงานที่คนอื่นถือสิทธิ์มีปุ่มขอสิทธิ์ ผู้ถือเห็นคำขอในหน้าชุดงานและปุ่มคำขอสิทธิ์แก้ไขในแท็บทำงานร่วม กดให้เพื่อส่งต่อสิทธิ์ หรือไม่ให้ แบบ Place Request และ Editing Requests ของ Revit
 - V1.881 · ทางเลือกของแบบในตาราง ป้ายกำกับ และตัวกรอง: ทุกหมวดมีช่องทางเลือกของแบบ (ชุด : ทางเลือก หรือแบบหลัก) ใส่ในตารางและป้ายกำกับได้ และเป็นกฎของตัวกรองได้ แบบช่อง Design Option ของ Revit
 - V1.882 · ตัวกรองตามเฟส: ตัวกรองของมุมมอง ตัวกรองเลือก และเลือกชิ้นที่ตรง มีช่องเฟสที่สร้างและเฟสที่รื้อถอน เช่นระบายสีทุกชิ้นที่รื้อในเฟสก่อสร้างใหม่ แบบ Phase Created และ Phase Demolished ในตัวกรองของ Revit
+- V1.883 · ตัวกรองตามพารามิเตอร์ใดก็ได้: กฎของตัวกรองเลือกได้ทุกช่องของตาราง (Schedule) ที่ทุกหมวดของตัวกรองมีร่วมกัน เช่น Type Mark ค่ากันไฟ พารามิเตอร์ของ Family ห้อง หรือผนังที่ฝัง แบบตัวกรองของ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -74316,6 +74336,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.880 · Editing Requests: a workset someone else holds has a Request button; the holder sees the requests in the Worksets dialog and under Collaborate > Editing Requests, and grants (hands the workset over) or denies them, as Revit's Place Request
 - V1.881 · Design Option in schedules, tags and filters: every category has a Design Option field (Set : Option, or Main Model) for schedules and tags, and a filter rule on it, as Revit's Design Option parameter
 - V1.882 · Phase filter rules: view filters, selection filters and Select Matching can test Phase Created and Phase Demolished, e.g. to colour everything taken down in New Construction, as Revit's filter rules
+- V1.883 · Filter rules on any parameter: a rule can test every schedule field that all the filter's categories share (Type Mark, fire rating, a family's own parameters, room, host...), as Revit's rule-based filters
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -81217,6 +81238,8 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.883 test API: filter rules on any parameter */
+window.PenumBIM.r883={fields:cats=>fltFields({cats},'').filter(f=>/^sf:/.test(f)).map(f=>[f,fltLabel(f),fltK(f)]),val:(id,f)=>fltVal(IDX.get(id),f),match:F=>fltEls(F).map(e=>e.id)};
 /* V1.882 test API: phase filter rules */
 window.PenumBIM.r882={val:(id,f)=>fltVal(IDX.get(id),f),match:F=>fltEls(F).map(e=>e.id),fields:()=>fltFields(null,'').filter(f=>/882$/.test(f)).map(f=>[f,fltLabel(f)])};
 /* V1.881 test API: design option field */
