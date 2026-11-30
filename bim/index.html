@@ -14650,7 +14650,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=844,V1_NAME='V1.834';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=845,V1_NAME='V1.835';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -68831,6 +68831,33 @@ function br834Lines(T,W,D,H,det){const F=T.fam||{},src0=String(F.src||''),src=mp
     const r0=P[0][1],r1=P[P.length-1][1];a+=Math.PI*(r0*r0+r1*r1);return{v,a,c:q[8]}}
   return f0(q)}}
 STR.fam_dsl2=STR.fam_dsl2.map((s,i)=>s+(i?' · Blend: blend x y w0 d0 z0 w1 d1 z1 [colour] · Revolve: rev x y z0 z1 [colour] : r0 r1 r2 … (radii at equal steps from z0 to z1).':' · Blend: blend x y w0 d0 z0 w1 d1 z1 [สี] · Revolve: rev x y z0 z1 [สี] : r0 r1 r2 … (รัศมีทุกระยะเท่ากันจาก z0 ถึง z1)'));
+/* ===== 835 Sweep in families (Revit: Family Editor › Create › Sweep: a profile carried along a sketched path) =====
+   One more solid for a family's source, with the same detail marks (@c @m @f @3) and colours ($name too, V1.828):
+     sweep d [colour] : x y z, x y z, …          a round profile of diameter d carried along a path of 2 to 40 points (a handle, a rail, a bent tube)
+   (or path). Each leg of the path is a cylinder, and a ball fills each bend, so it shows in 3D, plan, sections and the preview, nests (V1.172)
+   and is measured in Material Takeoff (V1.829): the legs' volume, and the bends' end caps taken off the area. */
+const SW835_RX=/^[ \t]*(sweep|path)[ \t]/im,SW835_C=new Map();
+function sw835Lines(T,W,D,H,det){const F=T.fam||{},src0=String(F.src||''),src=mp828Src(T)||src0,V=famRefs(src,famVars(T,W,D,H)),E=x=>famEval(x,V),lv=(det||'fine')[0],out=[],mine=new Set();
+  src.split('\n').forEach((ln,i)=>{let L=ln.replace(/#.*/,'').trim();if(!L)return;let fl='';L=L.replace(/(^|\s)@([cmf3]+)(?=\s|:|$)/gi,(m,a,b)=>{fl+=b.toLowerCase();return a}).replace(/\s+:/,' :').trim();
+    const w=L.split(':')[0].trim().split(/\s+/),k=(w[0]||'').toLowerCase();if(k!=='sweep'&&k!=='path')return;mine.add(i+1);
+    const on=!/[cmf]/.test(fl)||fl.includes(lv),pf=det&&fl.includes('3')?0:1,col=FAM_COLS.has(w[2])?w[2]:'m',d=E(w[1]);
+    if(w.length>=2&&w.length<=3&&L.includes(':')&&isFinite(d)&&d>0){let P=L.slice(L.indexOf(':')+1).split(',').map(s=>s.trim()).filter(Boolean).map(s=>s.split(/\s+/).map(E));
+      if(P.length>=2&&P.length<=40&&P.every(p=>p.length===3&&p.every(isFinite))){P=P.filter((p,j)=>!j||Math.hypot(p[0]-P[j-1][0],p[1]-P[j-1][1],p[2]-P[j-1][2])>0.01);
+        if(P.length>=2){const r=d/2,q=[];for(let j=1;j<P.length;j++)q.push(['x',P[j-1],P[j],r,col,pf]);for(let j=1;j<P.length-1;j++)q.push(['s',P[j][0],P[j][1],P[j][2],r,col,pf,'j835']);out.push({ok:1,on,q});return}}}
+    out.push({ok:0,no:i+1})});
+  return{out,mine}}
+{const f0=famParse;famParse=function(T,W,D,H,det,...a){const F=T&&T.fam;if(!F||!SW835_RX.test(String(F.src||'')))return f0.apply(this,arguments);
+  const key=famKeyF(F)+'|'+W+'|'+D+'|'+H+'|'+(det||'')+'|'+(BR834_PV?1:0)+'|'+famNestSig(T,0),c0=SW835_C.get(key);if(c0)return c0;
+  const R0=f0.apply(this,arguments),B=sw835Lines(T,W,D,H,det),R=Object.assign({},R0,{s:R0.s.slice(),bad:(R0.bad||[]).filter(no=>!B.mine.has(no))});
+  for(const x of B.out){if(!x.ok){R.bad.push(x.no);continue}R.n++;if(!x.on)continue;
+    for(const q of x.q){if(!BR834_PV){R.s.push(q);continue}if(q[0]!=='x')continue;const a=q[1],b=q[2],r=q[3];          // the editor's preview: each leg as its box
+      R.s.push(['b',Math.min(a[0],b[0])-r,Math.min(a[1],b[1])-r,Math.min(a[2],b[2])-r,Math.max(a[0],b[0])+r,Math.max(a[1],b[1])+r,Math.max(a[2],b[2])+r,q[4],q[5]])}}
+  R.bad.sort((a,b)=>a-b);if(SW835_C.size>300)SW835_C.clear();SW835_C.set(key,R);return R}}
+/* nested: a bend's ball keeps its mark */
+{const f0=famXf;famXf=(q,ox,oy,oz,a)=>{const o=f0(q,ox,oy,oz,a);if(q&&q[0]==='s'&&q[7]==='j835'&&o&&o[0]==='s')o[7]='j835';return o}}
+/* Material Takeoff: a bend's ball adds no volume, and the two leg ends it hides are taken off the area */
+{const f0=fam829VA;fam829VA=q=>q&&q[0]==='s'&&q[7]==='j835'?{v:0,a:-2*Math.PI*q[4]*q[4],c:q[5]}:f0(q)}
+STR.fam_dsl2=STR.fam_dsl2.map((s,i)=>s+(i?' · Sweep: sweep d [colour] : x y z, x y z, … (a round profile of diameter d along the path).':' · Sweep: sweep d [สี] : x y z, x y z, … (หน้าตัดกลมเส้นผ่าศูนย์กลาง d ไปตามเส้นทาง)'));
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -71926,6 +71953,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.832 · Type Catalog มีพารามิเตอร์ข้อความ: ส่งออกเป็นคอลัมน์ Finish##other## และโหลดกลับเข้าแต่ละชนิดได้ แบบ Revit
 - V1.833 · ตารางถอดปริมาณวัสดุ (Material Takeoff) ของเฟอร์นิเจอร์และเครื่องจักร: สร้างเป็นตารางได้ แถวละวัสดุของแต่ละชิ้น พร้อมพารามิเตอร์ของ Family แบบ Revit
 - V1.834 · Blend และ Revolve ใน Family: รูปทรงเรียวจากสี่เหลี่ยมหนึ่งไปอีกสี่เหลี่ยม และรูปทรงหมุนรอบแกนตั้ง เช่นขาโต๊ะเรียว แจกัน ฐานโคม แบบ Revit
+- V1.835 · Sweep ใน Family: หน้าตัดกลมเดินไปตามเส้นทางหลายจุด เช่นมือจับ ราวจับ ท่อดัด แบบ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -72961,6 +72989,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.832 · Type Catalogs carry text parameters: exported as Finish##other## columns and loaded back into each type, as in Revit
 - V1.833 · Material Takeoff schedules of Furniture and Mechanical Equipment: a row per material of each element, with its family parameters, as in Revit
 - V1.834 · Blend and Revolve in families: a rectangle blended to another, and a profile turned round a vertical axis (tapered legs, vases, lamp bases), as in Revit
+- V1.835 · Sweep in families: a round profile carried along a path of points (handles, rails, bent tubes), as in Revit
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -79862,6 +79891,9 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.835 test API: sweep */
+window.PenumBIM.r835={parse:(id,det)=>{const T=famTypes().find(x=>x.id===id),R=famParse(T,+T.w,+T.d,+T.h,det);return{s:R.s.map(q=>q[0]+(q[7]==='j835'?'j':'')),bad:R.bad,n:R.n}},
+  va:id=>{const T=famTypes().find(x=>x.id===id);return famParse(T,+T.w,+T.d,+T.h).s.map(q=>fam829VA(q))},pv:id=>{const T=famTypes().find(x=>x.id===id);BR834_PV++;try{return famParse(T,+T.w,+T.d,+T.h,'fine').s.map(q=>q[0])}finally{BR834_PV--}}};
 /* V1.834 test API: blend and revolve */
 window.PenumBIM.r834={parse:(id,det)=>{const T=famTypes().find(x=>x.id===id),R=famParse(T,+T.w,+T.d,+T.h,det);return{s:R.s.map(q=>q[0]),bad:R.bad,n:R.n}},va:(id)=>{const T=famTypes().find(x=>x.id===id);return famParse(T,+T.w,+T.d,+T.h).s.map(q=>fam829VA(q))},
   xf:(q,ox,oy,oz,a)=>famXf(q,ox,oy,oz,a),svg:id=>famSvg(famTypes().find(x=>x.id===id),'fine')};
