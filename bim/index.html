@@ -14650,7 +14650,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=837,V1_NAME='V1.827';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=838,V1_NAME='V1.828';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -68643,6 +68643,46 @@ function fp827Set(e,n,raw){const T=typ(P,e);if(!T||!fp827Inst(e,n))return false;
   const e=IDX.get(+d.sid);if(!e||sfLocked(e,d.sf))return;if(!fp827Set(e,m[1],el.value))el.value=String(fp827Val(e,m[1]))}}
 Object.assign(STR,{fp827_i:['(Instance)','(Instance)'],fp827_t:['(Type)','(Type)'],fp827_own:['ค่าของชิ้นนี้เอง ลบให้ว่างเพื่อกลับไปใช้ค่าของ Type','This element\'s own value; clear it to go back to the type\'s'],
   fp827_def:['ค่าเริ่มต้นจาก Type พิมพ์ค่าใหม่เพื่อตั้งให้ชิ้นนี้','The type\'s default; type a value to set this element\'s own']});
+/* ===== 828 Material parameters of a family (Revit: Family Types > Materials and Finishes; a solid's Material associated to a family parameter) =====
+   In the Family Editor's parameters box a line  Top = material wood  makes a material parameter (T.fam.mp828 = {name: value}); a solid takes it by
+   writing $Top where its colour goes ( box -W/2 -D/2 H-30 W/2 D/2 H $Top ).  Each type of the family keeps its own value, so one family can have an
+   oak type and a steel type.  A value is a colour code (wood, dark wood, steel, chrome, glass, dark glass, cloth, dark, leaf, rubber, or m/f/F for the
+   type's own colour) or a material of the project by its name (Manage > Materials): its colour shows in 3D. */
+const MP828_W={wood:'w',darkwood:'W',steel:'s',metal:'s',chrome:'c',glass:'g',darkglass:'G',cloth:'k',fabric:'k',dark:'d',black:'d',leaf:'p',plant:'p',darkleaf:'P',rubber:'r',type:'m',main:'m',light:'f',deep:'F'};
+const MP828_RE=/^\s*([A-Za-z_]\w*)\s*=\s*(?:material|mat)\s+(.+?)\s*$/i;
+/* a value as the source takes it: a colour code, or M<id> for a project material */
+function mp828Code(v){v=String(v==null?'':v).trim();if(!v)return'm';if(/^M\d+$/.test(v)){const M=matList().find(x=>x.id===+v.slice(1));return M?v:'m'}
+  if(FAM_COLS.has(v))return v;const w=MP828_W[v.toLowerCase().replace(/[\s_-]+/g,'')];return w||'m'}
+function mp828Read(raw){const s=String(raw).trim(),M=matList().find(x=>String(x.name||'').trim().toLowerCase()===s.toLowerCase());if(M)return'M'+M.id;
+  if(FAM_COLS.has(s))return s;const w=MP828_W[s.toLowerCase().replace(/[\s_-]+/g,'')];return w||null}
+function mp828Name(v){if(/^M\d+$/.test(v)){const M=matList().find(x=>x.id===+v.slice(1));return M?M.name:'type'}const k=Object.keys(MP828_W).find(k=>MP828_W[k]===v);return k||v}
+const mp828Of=T=>T&&T.fam&&T.fam.mp828&&typeof T.fam.mp828==='object'?T.fam.mp828:null;
+/* the source as this type draws it: $Name in place of a colour becomes the type's value */
+function mp828Src(T){const o=mp828Of(T),src=T&&T.fam&&T.fam.src;if(!src||src.indexOf('$')<0)return null;
+  return src.replace(/\$([A-Za-z_]\w*)/g,(m,n)=>{const c=o&&o[n]!=null?mp828Code(o[n]):'m';if(/^M\d+$/.test(c))FAM_COLS.add(c);return c})}
+{const f0=famParse;famParse=function(T,...a){const s=mp828Src(T);return f0.call(this,s==null?T:Object.assign({},T,{fam:Object.assign({},T.fam,{src:s})}),...a)}}
+{const f0=furnCol;furnCol=T=>{const f=f0(T);return c=>{if(typeof c==='string'&&/^M\d+$/.test(c)){const M=matList().find(x=>x.id===+c.slice(1));if(M&&M.color)return hex2rgb(M.color)}return f(c)}}}
+/* typed in the Family Editor: material lines are taken off before the number parameters are read (V1.812, V1.826, the editor) */
+let MPP828=null;
+window.addEventListener('change',ev=>{const a=ev.target;if(!a||a.id!=='fm_p')return;const T=famTypes().find(x=>x.id===ui.famId);if(!T)return;const o={},bad=[];
+  a.value=a.value.split('\n').filter(ln=>{const m=MP828_RE.exec(ln);if(!m)return true;if(['W','D','H'].includes(m[1]))return false;const v=mp828Read(m[2]);if(v)o[m[1]]=v;else bad.push(m[2]);return false}).join('\n');
+  MPP828={id:T.id,o};if(bad.length)toast(t('mp828_bad',bad.join(', ')))},true);
+{const f0=famSyncSibs;famSyncSibs=T=>{if(MPP828&&T&&T.id===MPP828.id){const o=MPP828.o;MPP828=null;T.fam=Object.assign({},T.fam);if(Object.keys(o).length)T.fam.mp828=o;else delete T.fam.mp828}
+  f0(T);const o=mp828Of(T);for(const S of famSibs(T)){if(S===T)continue;const s=mp828Of(S)||{},n={};if(o)for(const k in o)n[k]=s[k]!=null?s[k]:o[k];S.fam=Object.assign({},S.fam);if(Object.keys(n).length)S.fam.mp828=n;else delete S.fam.mp828}}}
+/* the editor shows them again, after the number parameters */
+function mp828Show(){const T=famTypes().find(x=>x.id===ui.famId),o=mp828Of(T),a=$('#fm_p');if(!T||!a||!o)return;const have=new Set(a.value.split('\n').map(ln=>(MP828_RE.exec(ln)||[])[1]).filter(Boolean));
+  const add=Object.keys(o).filter(k=>!have.has(k)).map(k=>k+' = material '+mp828Name(o[k]));if(add.length)a.value=(a.value.replace(/\s+$/,'')+(a.value.trim()?'\n':'')+add.join('\n'))}
+{const f0=dlgFamily;dlgFamily=(...a)=>{const r=f0(...a);try{mp828Show()}catch(e){}return r}}
+document.addEventListener('change',ev=>{const a=ev.target;if(a&&(a.id==='fm_src'||a.id==='fm_p'||(a.dataset&&a.dataset.fm)))setTimeout(()=>{try{mp828Show()}catch(e){}},0)});
+/* schedules: each material parameter is a field (Type), by name */
+{const f0=sfAll;sfAll=(Q,cat,tr)=>{const F=f0(Q,cat,tr);if(cat==='*'||Q!==P||!(P.types&&P.types[cat]))return F;const N=new Set();
+  for(const T of P.types[cat]){const o=mp828Of(T);if(o)for(const k in o)N.add(k)}
+  for(const n of [...N].slice(0,20))F.push({k:'mp828_'+n,l:n+' '+tr('fp827_t'),g:e=>{const o=mp828Of(typ(P,e));return o&&o[n]!=null?mp828Name(o[n]):''},grp:'t'});return F}}
+XC.push(()=>{for(const L of Object.values(P.types||{})){if(!Array.isArray(L))continue;for(const T of L){if(!T||!T.fam||T.fam.mp828===undefined)continue;const o=T.fam.mp828,n={};
+  if(o&&typeof o==='object')for(const k in o){if(!/^[A-Za-z_]\w*$/.test(k)||['W','D','H'].includes(k))continue;const v=String(o[k]);if(FAM_COLS.has(v)&&!/^M\d+$/.test(v))n[k]=v;else if(/^M\d+$/.test(v)&&matList().some(M=>M.id===+v.slice(1)))n[k]=v}
+  if(Object.keys(n).length)T.fam.mp828=n;else delete T.fam.mp828}}});
+Object.assign(STR,{mp828_bad:['ไม่รู้จักวัสดุ: {0} (ใช้ wood steel chrome glass cloth dark leaf rubber หรือชื่อวัสดุใน Manage > Materials)','Unknown material: {0} (use wood, steel, chrome, glass, cloth, dark, leaf, rubber or a material name from Manage > Materials)']});
+STR.fam_dsl2=STR.fam_dsl2.map((s,i)=>s+(i?' · A material parameter:  Top = material wood  (or a project material by name); a solid takes it with $Top in place of its colour, and each type keeps its own.':' · พารามิเตอร์วัสดุ:  Top = material wood  (หรือชื่อวัสดุในโครงการ) แล้วใส่ $Top แทนสีของรูปทรง แต่ละชนิดตั้งวัสดุเองได้'));
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -71731,6 +71771,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.825 · ตะแกรงพับ (Bent Fabric): ชุดเหล็กที่วาดเองมีลวดขวางตามแนวพับได้ เลือกขนาดและระยะลวด แบบ Revit
 - V1.826 · พารามิเตอร์แบบ Instance ใน Family: พิมพ์ [instance] ท้ายพารามิเตอร์ แล้วแต่ละชิ้นที่วางตั้งค่าเองได้ใน Properties แบบ Revit
 - V1.827 · พารามิเตอร์ของ Family ในตาราง (Schedule): เลือกเป็นช่องได้ ค่า Instance พิมพ์ในตารางได้เลย ค่า Type แสดงอย่างเดียว แบบ Revit
+- V1.828 · พารามิเตอร์วัสดุใน Family: พิมพ์ Top = material wood แล้วใส่ $Top แทนสีของรูปทรง แต่ละชนิดเลือกวัสดุเองได้ รวมวัสดุในโครงการ แบบ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -72759,6 +72800,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.825 · Bent Fabric: cross wires along the bend of a sketched set, with their size and spacing, as in Revit
 - V1.826 · Instance parameters in families: mark a parameter [instance] and set it on each placed element in Properties, as in Revit
 - V1.827 · Family parameters in schedules: each one can be a field; instance values are typed in the cell, type values are read only, as in Revit
+- V1.828 · Material parameters in families: type Top = material wood and use $Top as a solid's colour; each type picks its own, project materials too, as in Revit
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -79660,6 +79702,9 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.828 test API: material parameters */
+window.PenumBIM.r828={mp:id=>mp828Of(famTypes().find(x=>x.id===id)),cols:id=>{const T=famTypes().find(x=>x.id===id);return famParse(T,+T.w||0,+T.d||0,+T.h||0).s.map(q=>q.find((x,i)=>i>0&&typeof x==='string'&&(FAM_COLS.has(x))))},
+  rgb:(id,c)=>furnCol(famTypes().find(x=>x.id===id))(c),addMat:(name,color)=>{let id;edit(()=>{if(!Array.isArray(P.mats))P.mats=[];id=P.seq++;P.mats.push({id,name,base:'paint',color})});return id}};
 /* V1.827 test API: family parameters in schedules */
 window.PenumBIM.r827={names:c=>fp827Names(c),val:(eid,n)=>fp827Val(IDX.get(eid),n),fields:c=>sfAll(P,c,t).filter(f=>f.fp827).map(f=>({k:f.k,l:f.l,grp:f.grp,ed:f.ed||''}))};
 /* V1.826 test API: instance parameters */
