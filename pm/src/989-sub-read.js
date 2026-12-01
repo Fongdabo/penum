@@ -22,7 +22,13 @@ function sbrIdParse(txt,dig){const t=bkrNorm(txt),L=t.split(/\n/).map(x=>x.trim(
   const ttl=/(นาย|นางสาว|นาง|น\.ส\.|เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.)\s*[฀-๿]/;
   let nl=L.find(x=>/ชื่อตัวและชื่อสกุล|ชื่อตัว/.test(x))||L.find(x=>ttl.test(x)&&x.length<60);
   if(nl){let n=nl.replace(/^.*?(ชื่อตัวและชื่อสกุล|ชื่อตัว)\s*:?\s*/,'');const m=n.match(ttl);if(m)n=n.slice(n.indexOf(m[1]));
-    n=n.replace(/[^฀-๿ .]/g,' ').replace(/\s+/g,' ').trim();n=n.replace(/^(นางสาว|นาย|นาง|น\.ส\.|เด็กชาย|เด็กหญิง)\s+/,'$1');if(n.length>=4&&/\s/.test(n))o.name=n}
+    n=n.replace(/[^฀-๿ .]/g,' ').replace(/\s+/g,' ').trim();n=n.replace(/^(นางสาว|นาย|นาง|น\.ส\.|เด็กชาย|เด็กหญิง)\s+/,'$1');
+    /* 4.99.126 (user: "ชื่อไม่ตรงกัน", the card read "นาอัสนี้"): the English line's Mr./Mrs./Miss tells the Thai title,
+       so a misread title (นา, บาย, นาบ…) is put right */
+    const en=(t.match(/\b(Mrs|Mr|Miss|Ms)\b\.?/i)||[])[1],tt=en?{mr:'นาย',mrs:'นาง',miss:'นางสาว',ms:'นางสาว'}[en.toLowerCase()]:'';
+    if(tt&&!n.startsWith(tt)){const g=tt==='นาย'?/^(นา[ยบปข]?|[บน]าย|นวย)\s*/:tt==='นาง'?/^(นา[งว]?|บาง)\s*/:/^(นางสา[วร]?|นาง\s*สาว|น\.?ส\.?)\s*/;
+      n=n.replace(/^(นางสาว|นาย|นาง)(?=\S)/,m=>m===tt?m:'').replace(g,'');n=tt+n}
+    if(n.length>=4&&/\s/.test(n))o.name=n}
   // the address: the text after ที่อยู่, with the next line when it carries the district or province
   // the label itself is often misread ("flag"): then the first line that looks like a house number / village / sub-district
   let ai=L.findIndex(x=>/ที่อยู่/.test(x));
