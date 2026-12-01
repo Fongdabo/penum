@@ -23,7 +23,7 @@ function sbrIdParse(txt,dig){const t=bkrNorm(txt),L=t.split(/\n/).map(x=>x.trim(
   let nl=L.find(x=>/ชื่อตัวและชื่อสกุล|ชื่อตัว/.test(x))||L.find(x=>ttl.test(x)&&x.length<60);
   if(nl){let n=nl.replace(/^.*?(ชื่อตัวและชื่อสกุล|ชื่อตัว)\s*:?\s*/,'');const m=n.match(ttl);if(m)n=n.slice(n.indexOf(m[1]));
     n=n.replace(/[^฀-๿ .]/g,' ').replace(/\s+/g,' ').trim();n=n.replace(/^(นางสาว|นาย|นาง|น\.ส\.|เด็กชาย|เด็กหญิง)\s+/,'$1');
-    /* 4.99.126 (user: "ชื่อไม่ตรงกัน", the card read "นาอัสนี้"): the English line's Mr./Mrs./Miss tells the Thai title,
+    /* 4.99.126 (user: "ชื่อไม่ตรงกัน", the title นาย was read as "นา"): the English line's Mr./Mrs./Miss tells the Thai title,
        so a misread title (นา, บาย, นาบ…) is put right */
     const en=(t.match(/\b(Mrs|Mr|Miss|Ms)\b\.?/i)||[])[1],tt=en?{mr:'นาย',mrs:'นาง',miss:'นางสาว',ms:'นางสาว'}[en.toLowerCase()]:'';
     if(tt&&!n.startsWith(tt)){const g=tt==='นาย'?/^(นา[ยบปข]?|[บน]าย|นวย)\s*/:tt==='นาง'?/^(นา[งว]?|บาง)\s*/:/^(นางสา[วร]?|นาง\s*สาว|น\.?ส\.?)\s*/;
@@ -42,11 +42,11 @@ function sbrIdParse(txt,dig){const t=bkrNorm(txt),L=t.split(/\n/).map(x=>x.trim(
 async function sbrOcr(src,good,digits){sbrSay('กำลังโหลดตัวอ่านตัวอักษร (ครั้งแรกใช้เวลาสักครู่)…');await bkrLoad();
   const w=await Tesseract.createWorker(['tha','eng'],1);let best=null;
   try{for(const a of [0,270,90,180]){sbrSay(`กำลังอ่าน${a?` (หมุน ${a===270?'ซ้าย':a===90?'ขวา':'กลับหัว'})`:''}…`);
-      const c=await bkrCanvas(src,a,1800),r=await w.recognize(c),t=r.data.text||'',cf=r.data.confidence||0;
-      if(!best||cf>best.cf)best={a,t,cf};if(cf>=65&&good(t))break}
+      const c=await bkrCanvas(src,a,1800),r=await w.recognize(c,{},{text:true,blocks:true}),t=r.data.text||'',cf=r.data.confidence||0;
+      if(!best||cf>best.cf)best={a,t,cf,c,blocks:r.data.blocks||[]};if(cf>=65&&good(t))break}
     sbrSay('กำลังอ่านตัวเลข…');
     await w.reinitialize('eng');await w.setParameters({tessedit_char_whitelist:digits,tessedit_pageseg_mode:'11'});
-    const d=await w.recognize(await bkrCanvas(src,best.a,2400));return {t:best.t,dig:d.data.text||''}}
+    const d=await w.recognize(await bkrCanvas(src,best.a,2400));return {t:best.t,dig:d.data.text||'',a:best.a,c:best.c,blocks:best.blocks,src}}
   finally{w.terminate().catch(()=>{})}}
 async function sbrPdf(blob,good,digits){sbrSay('กำลังเปิด PDF…');await libLoad('pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='files/lib/pdf.worker.min.js';
   const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise;let t='';
@@ -62,6 +62,7 @@ async function sbkRead(c,id,fld){const s=sbrRow(c,id),x=s&&s[fld];if(!x||!x.k||S
     const good=idc?(q=>/ประจำตัวประชาชน|Identification|ชื่อตัว|\d{13}|\d \d{4} \d{5} \d{2} \d/.test(q)):bkrHasBank,digits=idc?'0123456789 ':'0123456789-—';
     const r=pdf?await sbrPdf(blob,good,digits):await sbrOcr(blob,good,digits);
     let o;if(idc)o=sbrIdParse(r.t,r.dig);else{const p=bkrParse(r.t,r.dig);o={bank:p.bank||'',bno:(p.no||'').replace(/\D/g,''),bnm:p.name||''}}
+    SBR.img={};SBR.sim=null;SBR.idWarn=0;if(r.c&&typeof sbrRefine==='function')try{await sbrRefine(r,o,idc)}catch(e){console.error(e)}
     SBR.res=Object.fromEntries(Object.entries(o).filter(([,v])=>v));SBR.raw=r.t;SBR.st='ok'}
   catch(e){console.error(e);SBR.st='err';SBR.msg=e&&e.message||'อ่านไฟล์นี้ไม่ได้'}
   sbrDlg(t)}
