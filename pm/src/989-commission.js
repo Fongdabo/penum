@@ -175,7 +175,7 @@ PRINT.com=id=>{const C=CO(),e=(C.com||[]).find(x=>x.id===id);if(!e)return '';con
     ${ext?`<tr><th>หัก ณ ที่จ่าย ${fmtq(e.whtp)}% (${e.ent==='co'?'ภ.ง.ด.53':'ภ.ง.ด.3'})</th><td class="r">${fmt(c.w,2)} บาท</td></tr>`:`<tr><th>ภาษีหัก ณ ที่จ่าย</th><td class="r">คิดรวมในเงินเดือน (ภ.ง.ด.1)</td></tr>`}
     <tr class="t"><th>${ext?'จ่ายสุทธิ':'ยอดเบิก'}</th><td class="r">${fmt(ext?c.net:c.amt,2)} บาท</td></tr><tr><th>ตัวอักษร</th><td class="r">(${esc(bahtText(ext?c.net:c.amt))})</td></tr></tbody></table>
   ${ext?`<div class="kcp-rc">ข้าพเจ้า ${esc(nm)} ได้รับเงินจำนวน ${fmt(c.net,2)} บาท (${esc(bahtText(c.net))}) ไว้ถูกต้องแล้ว${ext&&(e.bkf||e.idf)?` · แนบ${[e.idf?'สำเนาบัตรประชาชน':'',e.bkf?'สำเนาสมุดบัญชี':''].filter(Boolean).join(' และ ')}`:''}</div>`:''}
-  <div class="kcp-sg">${sg('ผู้ขอเบิก','send')}${sg('หัวหน้าแผนก','pend')}${sg('ผู้จัดการ','mgr')}${sg('ผู้ตรวจสอบ (บัญชี)','acc')}${ext?sg('ผู้รับเงิน','rcv'):sg('ผู้จ่ายเงิน','pay')}</div></div>`};
+  <div class="kcp-sg">${sg('ผู้ขอเบิก','send')}${sg('หัวหน้าแผนก','pend')}${sg('ผู้จัดการ','mgr')}${sg('ผู้ตรวจสอบ (บัญชี)','acc')}${ext?sg('ผู้รับเงิน','rcv'):sg('ผู้จ่ายเงิน','pay')}</div></div>${ext&&typeof spvAtt==='function'?spvAtt(`ใบเบิก${kcKind(e)} ${e.no}`,[],Object.assign({},e,{name:nm})):''}`};
 
 /* ===== wiring: บุคคล › เบิกค่าคอม/อินเซนทีฟ (everyone), บัญชี › เบิกค่าคอม/อินเซนทีฟ, menu search, หน้าแรกของฉัน, alerts, chat ===== */
 {const sb=subTabs;subTabs=function(k,list){if(k==='hr'&&!list.some(x=>x[0]==='com')){const i=list.findIndex(x=>x[0]==='trv');list=i<0?[...list,['com','เบิกค่าคอม/อินเซนทีฟ']]:[...list.slice(0,i+1),['com','เบิกค่าคอม/อินเซนทีฟ'],...list.slice(i+1)]}
