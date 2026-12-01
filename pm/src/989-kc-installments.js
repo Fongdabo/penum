@@ -59,3 +59,8 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .kci .tw table input{max-width:130px}.kci-m{gap:14px;margin:0 0 8px;flex-wrap:wrap}.kci-m label{display:flex;gap:6px;align-items:center;white-space:nowrap}.kci-m input[type=radio]{width:16px!important;height:16px!important;min-width:0;margin:0;padding:0;flex:none}
 .kci-warn{margin:6px 0 0;color:var(--warn-c,#c98a00);font-size:13px}
 </style>`);
+/* 4.99.115 (user: "กรณีใส่จำนวนเงินให้ % ขึ้นออโต้ ถ้าใส่ % เงินก็ขึ้นออโต้เหมือนกัน"): อัตรา % and จำนวนเงิน fill each other from ยอดฐาน */
+HOOK.push(p=>{const m=/^co\.com\.([^.]+)\.(pct|amt|base|q)$/.exec(p);if(!m)return;const e=(CO().com||[]).find(x=>x.id===m[1]);if(!e)return;
+  const b=n(e.base),r2=v=>Math.round(v*100)/100;
+  if(m[2]==='amt'){if(b>0)e.pct=e.amt===''?'':Math.round(n(e.amt)/b*1e6)/1e4;e.ax=1}
+  else if(n(e.pct)>0&&b>0){e.amt=r2(b*n(e.pct)/100);e.ax=1}});

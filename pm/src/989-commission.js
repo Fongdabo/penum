@@ -26,7 +26,8 @@ function kcPrune(L,keep){const me0=(typeof me==='function'&&me()||{}).id||'',t=t
 {const r=render;render=function(){if(typeof DB!=='undefined'&&DB&&DB.co){kcEnsure();kcSync()}return r.apply(this,arguments)}}
 PFX.push(['CM-','ใบเบิกค่าคอม / อินเซนทีฟ']);
 const kcQ=e=>e.q&&(CO().quotes||[]).find(q=>q.id===e.q);
-const kcCalc=e=>{const amt=n(e.pct)>0?Math.round(n(e.base)*n(e.pct))/100:n(e.amt),w=e.payee==='ext'?Math.round(amt*n(e.whtp))/100:0;return {amt,w,net:Math.round((amt-w)*100)/100}};
+// 4.99.115: once % and amount keep each other in step (e.ax), the amount is the figure; older requests with a % still work it out
+const kcCalc=e=>{const amt=n(e.pct)>0&&!e.ax?Math.round(n(e.base)*n(e.pct))/100:n(e.amt),w=e.payee==='ext'?Math.round(amt*n(e.whtp))/100:0;return {amt,w,net:Math.round((amt-w)*100)/100}};
 const kcName=e=>e.payee==='staff'?(stf(e.staff).name||''):(e.name||'');
 const kcPj=e=>{const p=e.proj&&DB.projects[e.proj],Q=kcQ(e);return [p?p.name:'',Q?`${Q.no} ${Q.title||Q.cust||''}`.trim():'',e.ref||''].filter(Boolean).join(' · ')};
 const kcBy=(e,st)=>((e.log||[]).filter(l=>l.st===st).pop()||{});
@@ -130,7 +131,7 @@ function kcEditor(e){const ed=kcEdit(e),base=`co.com.${e.id}`,c=kcCalc(e),st=kcS
       ${fld('จากใบเสนอราคา',sel('q',qO),'w')}${fld('โครงการ (ลงเป็นต้นทุนโครงการ)',sel('proj',pjO),'w')}${fld('รายละเอียด / เงื่อนไข',txt('ref','เช่น ปิดการขายงานแอร์ อาคาร A ลูกค้าจ่ายงวด 1 แล้ว'),'w')}</div></div>
     <div class="tv-pn"><div class="tv-pnh"><span class="tv-ic">👤</span><b>ผู้รับเงิน</b></div>${payee}</div></div>
   <div class="tv-pn" style="margin-top:12px"><div class="tv-pnh"><span class="tv-ic">฿</span><b>คำนวณยอด</b><small class="tv-fx" style="margin-left:auto">ใส่ % เพื่อคิดจากยอดฐาน หรือเว้น % ว่างแล้วใส่จำนวนเงินเอง</small></div>
-    <div class="tv-g2 kc-g4">${fld('ยอดฐาน (ก่อน VAT)',num('base','บาท','ยอดขาย / กำไร'))}${fld('อัตรา',num('pct','%'))}${fld('หรือจำนวนเงิน',n(e.pct)>0?ro(fmt(c.amt,2)+' บาท'):num('amt','บาท'))}${ext?fld('หัก ณ ที่จ่าย',num('whtp','%')):''}</div>
+    <div class="tv-g2 kc-g4">${fld('ยอดฐาน (ก่อน VAT)',num('base','บาท','ยอดขาย / กำไร'))}${fld('อัตรา',num('pct','%'))}${fld('หรือจำนวนเงิน',n(e.pct)>0&&!e.ax&&ed?`<div class="tv-u"><input class="r" inputmode="decimal" data-t="num" data-p="${base}.amt" value="${c.amt}"><em>บาท</em></div>`:num('amt','บาท'))}${ext?fld('หัก ณ ที่จ่าย',num('whtp','%')):''}</div>
     ${fld('หมายเหตุ',txt('note'),'w')}</div>
   <div class="tv-sum"><div><small>${esc(kcKind(e))}</small><b>${fmt(c.amt,2)}</b><span>บาท</span></div><div><small>${ext?`หัก ณ ที่จ่าย ${fmtq(e.whtp)}%`:'ภาษี'}</small><b>${ext?fmt(c.w,2):'–'}</b><span>${ext?'บาท':'คิดในเงินเดือน'}</span></div><div><small>โอนเข้าบัญชี</small><b style="font-size:15px">${esc(ext?sbkLabel(e)||'ยังไม่ใส่บัญชี':[sb,s.acct].filter(Boolean).join(' · ')||'บัญชีเงินเดือน')}</b><span></span></div><div class="tot"><small>${ext?'จ่ายสุทธิ':'ยอดเบิก'}</small><b>${fmt(ext?c.net:c.amt,2)}</b><span>${c.amt?esc(bahtText(ext?c.net:c.amt)):'บาท'}</span></div></div>
   <div class="tv-act">${btn.join('')}</div>${ed?`<datalist id="kcNames">${names.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`:''}</section>`}
