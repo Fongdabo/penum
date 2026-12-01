@@ -27,7 +27,7 @@ function kcPrune(L,keep){const me0=(typeof me==='function'&&me()||{}).id||'',t=t
 PFX.push(['CM-','ใบเบิกค่าคอม / อินเซนทีฟ']);
 const kcQ=e=>e.q&&(CO().quotes||[]).find(q=>q.id===e.q);
 // 4.99.115: once % and amount keep each other in step (e.ax), the amount is the figure; older requests with a % still work it out
-const kcCalc=e=>{const amt=n(e.pct)>0&&!e.ax?Math.round(n(e.base)*n(e.pct))/100:n(e.amt),w=e.payee==='ext'?Math.round(amt*n(e.whtp))/100:0;return {amt,w,net:Math.round((amt-w)*100)/100}};
+const kcCalc=e=>{const amt=n(e.pct)>0&&!e.ax?Math.round(n(e.base)*n(e.pct))/100:n(e.amt),w=e.payee!=='ext'?0:e.__w!=null?e.__w:Math.round(amt*n(e.whtp))/100;return {amt,w,net:Math.round((amt-w)*100)/100}};
 const kcName=e=>e.payee==='staff'?(stf(e.staff).name||''):(e.name||'');
 const kcPj=e=>{const p=e.proj&&DB.projects[e.proj],Q=kcQ(e);return [p?p.name:'',Q?`${Q.no} ${Q.title||Q.cust||''}`.trim():'',e.ref||''].filter(Boolean).join(' · ')};
 const kcBy=(e,st)=>((e.log||[]).filter(l=>l.st===st).pop()||{});

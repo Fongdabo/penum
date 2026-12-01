@@ -6,7 +6,7 @@
 const kciOn=e=>!!e&&e.payee==='ext'&&Array.isArray(e.inst)&&e.inst.length>0;
 // tax withheld on instalment i
 function kciW(e,i){const r=n(e.whtp);if(!(r>0))return 0;const L=e.inst,x=L[i];if(!x)return 0;
-  if(e.whtMode==='last')return i===L.length-1?Math.round(kcCalc(e).amt*r)/100:0;return Math.round(n(x.amt)*r)/100}
+  if(e.whtMode==='last')return i===L.length-1?Math.round((e.__tot!=null?e.__tot:kcCalc(e).amt)*r)/100:0;return Math.round(n(x.amt)*r)/100}
 const kciCanPay=e=>['ok','paid'].includes(e.status)&&(!me()||canAcc());
 function kciPanel(e){const ed=kcEdit(e),b=`co.com.${e.id}`,c=kcCalc(e),L=e.inst||[],tot=sum(L,x=>n(x.amt)),diff=Math.round((c.amt-tot)*100)/100,pay=kciCanPay(e);
   const head=`<div class="tv-pnh"><span class="tv-ic">🗓</span><b>แบ่งจ่ายเป็นงวด</b><small class="tv-fx" style="margin-left:auto">${L.length?`${L.filter(x=>x.st==='paid').length}/${L.length} งวดจ่ายแล้ว`:'จ่ายครั้งเดียว ถ้าจะแบ่งจ่ายกด + เพิ่มงวด'}</small></div>`;
@@ -16,7 +16,7 @@ function kciPanel(e){const ed=kcEdit(e),b=`co.com.${e.id}`,c=kcCalc(e),L=e.inst|
     return `<tr><td>งวดที่ ${i+1}</td><td class="r">${ed?`<input class="r" inputmode="decimal" data-t="num" data-p="${b}.inst.${x.id}.amt" value="${x.amt===''||x.amt==null?'':esc(x.amt)}" aria-label="ยอดงวดที่ ${i+1}">`:fmt(n(x.amt),2)}</td>
       <td class="r">${w?fmt(w,2):'–'}</td><td class="r"><b>${fmt(n(x.amt)-w,2)}</b></td>
       <td>${pay?`<select class="sps ${ok?'ok':'wait'}" data-p="${b}.inst.${x.id}.st" aria-label="สถานะงวดที่ ${i+1}"><option value="wait"${ok?'':' selected'}>ยังไม่จ่าย</option><option value="paid"${ok?' selected':''}>จ่ายแล้ว</option></select>`:`<span class="pill ${ok?'ok':''}">${ok?'จ่ายแล้ว':'ยังไม่จ่าย'}</span>`}${ok&&x.paidAt?`<small class="muted" style="display:block">${thD(x.paidAt)}</small>`:''}</td>
-      <td>${ed?`<button type="button" class="btn sm ghost" data-a="kciDel" data-id="${e.id}" data-k="${x.id}" aria-label="ลบงวดที่ ${i+1}">✕</button>`:''}</td></tr>`}).join('');
+      <td style="white-space:nowrap"><button type="button" class="btn sm" data-a="print" data-k="comi" data-id="${e.id}~${x.id}" title="พิมพ์ใบเบิกเฉพาะงวดที่ ${i+1}" aria-label="พิมพ์ใบเบิกงวดที่ ${i+1}">🖨</button>${ed?` <button type="button" class="btn sm ghost" data-a="kciDel" data-id="${e.id}" data-k="${x.id}" aria-label="ลบงวดที่ ${i+1}">✕</button>`:''}</td></tr>`}).join('');
   return `<div class="tv-pn kci" style="margin-top:12px">${head}${mode}<div class="tw"><table><thead><tr><th>งวด</th><th class="r">ยอดงวด</th><th class="r">หัก ณ ที่จ่าย</th><th class="r">จ่ายสุทธิ</th><th>สถานะ</th><th></th></tr></thead><tbody>${rows}</tbody>
     <tfoot><tr><th>รวม</th><th class="r">${fmt(tot,2)}</th><th class="r">${fmt(sum(L,(x,i)=>kciW(e,L.indexOf(x))),2)}</th><th class="r">${fmt(tot-sum(L,x=>kciW(e,L.indexOf(x))),2)}</th><th colspan="2"></th></tr></tfoot></table></div>
     ${diff?`<p class="kci-warn">ยอดรวมทุกงวด${diff>0?'ยังขาด':'เกิน'}ยอดเบิก ${fmt(Math.abs(diff),2)} บาท</p>`:''}${ed?`<div class="row" style="gap:8px;margin-top:6px"><button type="button" class="btn sm" data-a="kciAdd" data-id="${e.id}">+ เพิ่มงวด</button><button type="button" class="btn sm" data-a="kciEq" data-id="${e.id}">แบ่งเท่า ๆ กัน…</button></div>`:''}</div>`}
@@ -52,7 +52,7 @@ HOOK.push(p=>{const m=/^co\.com\.([^.]+)\.inst\.([^.]+)\.st$/.exec(p);if(!m)retu
   return R.sort((a,b)=>String(a.date).localeCompare(String(b.date)))}}
 // the request's printout lists the instalments
 {const f=PRINT.com;PRINT.com=function(id){const h=f.apply(this,arguments),e=(CO().com||[]).find(x=>x.id===id);if(!kciOn(e))return h;
-  const L=e.inst,t=`<table class="kci-p" style="width:100%;border-collapse:collapse;margin:8px 0;font-size:12.5px"><thead><tr>${['งวด','ยอดงวด','หัก ณ ที่จ่าย','จ่ายสุทธิ','สถานะ'].map((x,i)=>`<th style="border:1px solid #888;padding:3px 6px;${i&&i<4?'text-align:right':''}">${x}</th>`).join('')}</tr></thead><tbody>${L.map((x,i)=>{const w=kciW(e,i);return `<tr><td style="border:1px solid #888;padding:3px 6px">งวดที่ ${i+1}</td><td style="border:1px solid #888;padding:3px 6px;text-align:right">${fmt(n(x.amt),2)}</td><td style="border:1px solid #888;padding:3px 6px;text-align:right">${w?fmt(w,2):'–'}</td><td style="border:1px solid #888;padding:3px 6px;text-align:right">${fmt(n(x.amt)-w,2)}</td><td style="border:1px solid #888;padding:3px 6px">${x.st==='paid'?'จ่ายแล้ว '+thD(x.paidAt):'ยังไม่จ่าย'}</td></tr>`}).join('')}</tbody></table>
+  const L=e.inst,t=`<table class="kci-p" style="width:100%;border-collapse:collapse;margin:8px 0;font-size:12.5px"><thead><tr>${['งวด','ยอดงวด','หัก ณ ที่จ่าย','จ่ายสุทธิ','สถานะ'].map((x,i)=>`<th style="border:1px solid #888;padding:3px 6px;width:${['22%','20%','18%','18%','22%'][i]};${i&&i<4?'text-align:right':''}">${x}</th>`).join('')}</tr></thead><tbody>${L.map((x,i)=>{const w=kciW(e,i);const cur=e.__cur===x.id,bs=cur?'font-weight:700;background:#fff6d6;-webkit-print-color-adjust:exact;print-color-adjust:exact;':'';return `<tr style="${bs}"><td style="border:1px solid #888;padding:3px 6px">งวดที่ ${i+1}${cur?' ◀ งวดนี้':''}</td><td style="border:1px solid #888;padding:3px 6px;text-align:right">${fmt(n(x.amt),2)}</td><td style="border:1px solid #888;padding:3px 6px;text-align:right">${w?fmt(w,2):'–'}</td><td style="border:1px solid #888;padding:3px 6px;text-align:right">${fmt(n(x.amt)-w,2)}</td><td style="border:1px solid #888;padding:3px 6px">${x.st==='paid'?'จ่ายแล้ว '+thD(x.paidAt):'ยังไม่จ่าย'}</td></tr>`}).join('')}</tbody></table>
     <p style="font-size:12px;margin:0 0 6px">หัก ณ ที่จ่าย: ${e.whtMode==='last'?'หักครั้งเดียวที่งวดสุดท้าย คิดจากยอดเบิกทั้งหมด':'หักทุกงวดที่จ่าย'}</p>`;
   return h.replace('<div class="kcp-sg">',`<b style="display:block;margin-top:8px">แบ่งจ่าย ${L.length} งวด</b>${t}<div class="kcp-sg">`)}}
 document.head.insertAdjacentHTML('beforeend',`<style>
@@ -64,3 +64,11 @@ HOOK.push(p=>{const m=/^co\.com\.([^.]+)\.(pct|amt|base|q)$/.exec(p);if(!m)retur
   const b=n(e.base),r2=v=>Math.round(v*100)/100;
   if(m[2]==='amt'){if(b>0)e.pct=e.amt===''?'':Math.round(n(e.amt)/b*1e6)/1e4;e.ax=1}
   else if(n(e.pct)>0&&b>0){e.amt=r2(b*n(e.pct)/100);e.ax=1}});
+/* 4.99.116 (user: "ให้เลือกได้ด้วยว่าจะเบิกงวดไหน"): 🖨 on each instalment prints the request for that instalment only:
+   its amount, the tax withheld on it, its net and the receipt line, with the instalment table marking it. */
+PRINT.comi=key=>{const [id,iid]=String(key).split('~'),C=CO(),e=(C.com||[]).find(x=>x.id===id);if(!kciOn(e))return '';const i=e.inst.findIndex(x=>x.id===iid),x=e.inst[i];if(!x)return '';
+  const w=kciW(e,i),tmp=Object.assign({},e,{id:'__kci',amt:n(x.amt),pct:'',ax:1,__w:w,__tot:kcCalc(e).amt,__cur:x.id,whtp:w?e.whtp:0,paidAt:x.st==='paid'?x.paidAt:'',payBy:x.st==='paid'?e.payBy:''});
+  C.com.push(tmp);let h='';try{h=PRINT.com('__kci')}finally{C.com.splice(C.com.indexOf(tmp),1)}
+  const tag=` งวดที่ ${i+1}/${e.inst.length}`;
+  if(e.whtMode==='last'&&n(e.whtp)>0)h=h.replace(/หัก ณ ที่จ่าย [\d.]+% \((ภ\.ง\.ด\.\d+)\)/,(m,f)=>w?`หัก ณ ที่จ่าย ${fmtq(e.whtp)}% ของยอดเบิกทั้งหมด ${fmt(kcCalc(e).amt,2)} (${f})`:'หัก ณ ที่จ่าย (หักครั้งเดียวที่งวดสุดท้าย)');
+  return h.replace('</h1>',`<span style="font-size:15px;font-weight:600">${tag}</span></h1>`).replace(/data-doc-name="([^"]*)"/,(m,a)=>`data-doc-name="${a}${tag}"`)};
