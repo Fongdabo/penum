@@ -28,7 +28,7 @@ ACT.kcpNew=b=>{const s=(CO().com||[]).find(x=>x.id===b.dataset.id);if(!s)return;
   L.push(e);save();kcGoHr(e.id);toast(`ใบเบิกใหม่ ${e.no} ของ ${kcName(e)} · ใส่ยอดแล้วส่งเบิก`)};
 {const f=kcPage;kcPage=function(){const h=f.apply(this,arguments),t=kcpTable(CO().com.filter(kcSees));if(!t)return h;
   const i=h.lastIndexOf('<section class="card"><h2><span>');return i<0?h+t:h.slice(0,i)+t+h.slice(i)}}
-{const f=kcPjPage;kcPjPage=function(){const h=f.apply(this,arguments),t=P?kcpTable(CO().com.filter(e=>e.proj===P.id),P.id):'';if(!t)return h;
+{const f=kcPjPage;kcPjPage=function(){const h=f.apply(this,arguments),t=P?kcpTable(CO().com.filter(kcPjIn),P.id):'';if(!t)return h;
   const i=h.lastIndexOf('<section class="card"><h2><span>');return i<0?h+t:h.slice(0,i)+t+h.slice(i)}}
 document.head.insertAdjacentHTML('beforeend',`<style>
 .kcp-reg>.tw>table>tbody>tr>td:nth-child(1){min-width:170px}.kcp-reg>.tw>table>tbody>tr>td:nth-child(4){white-space:nowrap}.kcp-reg>.tw>table>tbody>tr>td:nth-child(5){min-width:230px}
