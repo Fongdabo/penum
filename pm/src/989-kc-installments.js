@@ -86,3 +86,6 @@ PRINT.comi=key=>{const [id,iid]=String(key).split('~'),C=CO(),e=(C.com||[]).find
   const tag=` งวดที่ ${i+1}/${e.inst.length}`;
   if(e.whtMode==='last'&&n(e.whtp)>0)h=h.replace(/หัก ณ ที่จ่าย [\d.]+% \((ภ\.ง\.ด\.\d+)\)/,(m,f)=>w?`หัก ณ ที่จ่าย ${fmtq(e.whtp)}% ของยอดเบิกทั้งหมด ${fmt(kcCalc(e).amt,2)} (${f})`:'หัก ณ ที่จ่าย (หักครั้งเดียวที่งวดสุดท้าย)');
   return h.replace('</h1>',`<span style="font-size:15px;font-weight:600">${tag}</span></h1>`).replace(/data-doc-name="([^"]*)"/,(m,a)=>`data-doc-name="${a}${tag}"`)};
+/* 4.99.124 (user: "เลข % ยังไม่ขึ้นอัตโนมัติเลย"): a request whose ยอดฐาน and จำนวนเงิน were typed before 4.99.121
+   still had อัตรา empty, since nothing changed after the update. Opening it now works out the % from the amount. */
+{const f=kcEditor;kcEditor=function(e){if(e&&kcEdit(e)&&!(n(e.pct)>0)&&n(e.amt)>0&&n(e.base)>0){e.pct=Math.round(n(e.amt)/n(e.base)*1e6)/1e4;e.ax=1;e.lk=e.lk||'amt';save()}return f.apply(this,arguments)}}
