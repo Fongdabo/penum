@@ -65,7 +65,12 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 /* 4.99.115 (user: "กรณีใส่จำนวนเงินให้ % ขึ้นออโต้ ถ้าใส่ % เงินก็ขึ้นออโต้เหมือนกัน"): อัตรา % and จำนวนเงิน fill each other from ยอดฐาน */
 HOOK.push(p=>{const m=/^co\.com\.([^.]+)\.(pct|amt|base|q)$/.exec(p);if(!m)return;const e=(CO().com||[]).find(x=>x.id===m[1]);if(!e)return;
   const b=n(e.base),r2=v=>Math.round(v*100)/100;
-  if(m[2]==='amt'){if(b>0)e.pct=e.amt===''?'':Math.round(n(e.amt)/b*1e6)/1e4;e.ax=1}
+  const byAmt=()=>{if(b>0)e.pct=e.amt===''?'':Math.round(n(e.amt)/b*1e6)/1e4;e.ax=1};
+  if(m[2]==='amt'){e.lk='amt';byAmt()}
+  else if(m[2]==='pct'){e.lk='pct';if(n(e.pct)>0&&b>0){e.amt=r2(b*n(e.pct)/100);e.ax=1}}
+  /* 4.99.121 (user: "เลข % ไม่ขึ้น"): จำนวนเงิน typed before ยอดฐาน left อัตรา empty; a new ยอดฐาน now keeps whichever
+     of the two was typed last and works out the other one */
+  else if(e.lk==='amt'||(!(n(e.pct)>0)&&n(e.amt)>0))byAmt();
   else if(n(e.pct)>0&&b>0){e.amt=r2(b*n(e.pct)/100);e.ax=1}});
 /* 4.99.116 (user: "ให้เลือกได้ด้วยว่าจะเบิกงวดไหน"): 🖨 on each instalment prints the request for that instalment only:
    its amount, the tax withheld on it, its net and the receipt line, with the instalment table marking it. */
