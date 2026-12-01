@@ -30,8 +30,8 @@ const SBK_COLS=[{k:'bank',h:'ธนาคาร',t:'calc',raw:1,f:sbkBankCell,tv
     const i=cols.findIndex(c=>c.k==='addr');cols=i<0?[...cols,...SBK_COLS]:[...cols.slice(0,i+1),...SBK_COLS,...cols.slice(i+1)];
     if(TABLES.subs)TABLES.subs.cols=cols}
   return f.call(this,base,rows,cols,o)}}
-// the row a file button belongs to: a subcontractor of the open project, or a commission request (data-c="com")
-const sbkRowB=b=>b.dataset.c==='com'?((DB.co&&DB.co.com)||[]).find(x=>x.id===b.dataset.id):P&&(P.subs||[]).find(s=>s.id===b.dataset.id);
+// the row a file button belongs to: a subcontractor of the open project, a commission request (data-c="com") or a payment's slip (data-c="spay", 989-sub-slip.js)
+const sbkRowB=b=>b.dataset.c==='spay'?P&&(P.spay||[]).find(x=>x.id===b.dataset.id):b.dataset.c==='com'?((DB.co&&DB.co.com)||[]).find(x=>x.id===b.dataset.id):P&&(P.subs||[]).find(s=>s.id===b.dataset.id);
 ACT.sbkAdd=b=>{const s=sbkRowB(b),fld=b.dataset.f,t=(SBK_F.find(x=>x[0]===fld)||[])[1];if(!s||!t)return;
   const fi=$('#fileIn');fi.accept='image/*,application/pdf';fi.multiple=false;
   fi.onchange=async()=>{const file=fi.files[0];fi.value='';if(!file)return;
