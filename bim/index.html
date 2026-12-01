@@ -14650,7 +14650,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=929,V1_NAME='V1.919';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=930,V1_NAME='V1.920';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -71225,6 +71225,61 @@ const LNK919_LEN=['IfcColumn','IfcBeam','IfcMember','IfcPile','IfcDuctSegment','
   if(!add.length)return S;const rows=S.rows.concat(add),cols=S.cols.concat([{k:'lnk918',label:tr('c_lnk918')}]);let foot=S.foot;
   if(foot){foot=Object.assign({},foot);for(const k in foot)if(typeof foot[k]==='number'){let s=0;for(const r of rows)if(typeof r[k]==='number')s+=r[k];foot[k]=s}}
   return Object.assign({},S,{rows,cols,foot})}}
+/* ===== 920 Tag elements in links (Revit: Tag by Category picks elements of a linked model, and Tag All Not Tagged has Include elements from linked files) =====
+   With the Tag tool in a plan, a click on a door, a window, furniture or another product of a linked IFC model (where nothing of the project is) tags it:
+   the tag stands at the middle of the product and reads its mark (what follows the last ':' of its IFC Name, else the Name), in the shape of a door, window
+   or furniture tag.  Tag All Not Tagged has Include elements from linked files, with the linked categories (doors, windows, furniture) and how many
+   the plan shows of each: ticked, those are tagged too, even with no category of the project ticked.  A view's tags of linked products are listed with the link (Properties) with a button to remove them.
+   Saved: v.ltg920 = [{l: link id, g: GlobalId}] on plans; cleaned (links that are gone, products that are gone, repeats). */
+Object.assign(STR,{lt920_inc:['รวมชิ้นงานจากไฟล์ที่ลิงก์ (Include elements from linked files)','Include elements from linked files'],lt920_n:['ป้ายของชิ้นในลิงก์ในมุมมองนี้','Tags of its elements in this view'],
+  lt920_rm:['ลบป้ายในมุมมองนี้','Remove tags in this view'],lt920_dup:['ชิ้นนี้ในลิงก์มีป้ายในมุมมองนี้แล้ว','This linked element is tagged in this view already']});
+const LT920C={IfcDoor:'door',IfcWindow:'window',IfcFurnishingElement:'furn'};
+const lt920Cat=cls=>LT920C[cls]||'furn';
+const lt920Of=v=>v&&Array.isArray(v.ltg920)?v.ltg920:[];
+/* the product of a tag: {e, B, p} or null */
+function lt920Prod(t0){const e=IDX.get(t0&&t0.l),B=e&&e.cat==='link'&&!e.unl?ifcOf(e):null,PR0=B&&!B.m3?lpPr(B):null;if(!PR0)return null;const p=PR0.find(q=>q[2]===t0.g);return p?{e,B,p}:null}
+const lt920Label=p=>{const n=String(p[1]||''),i=n.lastIndexOf(':');return i>=0&&i<n.length-1?n.slice(i+1):n||'?'};
+/* can view v show the link e and that product's class */
+const lt920Shown=(v,e,B,p)=>!(v.hidden||[]).includes(e.id)&&!(e.loff||[]).includes(B.L[p[0]]&&B.L[p[0]].n)&&!lkc914(v,e).includes(B.L[p[0]]&&B.L[p[0]].n);
+/* the products of the links that plan v shows (cut, or seen under the cut) of the classes C and that have no tag yet */
+function lt920Lacking(v,C){const have=new Set(lt920Of(v).map(x=>x.l+'|'+x.g)),out=[];
+  for(const e of P.els){if(!e||e.cat!=='link'||e.unl||e.vw!=null)continue;const B=ifcOf(e),PR0=B&&!B.m3?lpPr(B):null;if(!PR0)continue;
+    const k=e.sc>0?e.sc:1,z0=+e.z||0,R=VRm(v),loc=z=>(z-z0)/k,fin=(z,d)=>isFinite(z)?z:d,zc=loc(R.cut),zlo=loc(fin(Math.min(R.bot,R.depth),-1e9));
+    for(const p of PR0){const L=B.L[p[0]];if(!L||!C.includes(L.n)||!p[2]||have.has(e.id+'|'+p[2])||p[6]>zc||p[9]<zlo||!lt920Shown(v,e,B,p))continue;out.push({l:e.id,g:p[2]})}}
+  return out}
+/* the Tag tool: a click on a linked product where there is nothing of the project */
+{const f0=tagClick;tagClick=function(pn,v,p,w){if(!v||v.kind!=='plan'||v.draft||tagTarget(v,p))return f0.apply(this,arguments);
+  for(const e of P.els){if(!e||e.cat!=='link'||e.unl||e.vw!=null)continue;const B=ifcOf(e);if(!B||B.m3||!lpPr(B))continue;const i=lpkAt(v,e,w);if(i==null)continue;const q=B.pr[i];if(!q||!q[2]||!lt920Shown(v,e,B,q))continue;
+    if(lt920Of(v).some(x=>x.l===e.id&&x.g===q[2])){toast(t('lt920_dup'));return}
+    edit(()=>{v.ltg920=lt920Of(v).concat([{l:e.id,g:q[2]}]);if(v.tags===false)v.tags=true});return}
+  return f0.apply(this,arguments)}}
+/* drawn in the plan: at the middle of the product, in the tag shape of its category */
+XPL1.push((ctx,g,v,T,col,o)=>{if(!v||v.kind!=='plan'||v.draft||v.tags===false)return;const L=lt920Of(v);if(!L.length)return;const sc=g.scale;
+  for(const x of L){const r=lt920Prod(x);if(!r||!lt920Shown(v,r.e,r.B,r.p))continue;const p=r.p,F=linkF(r.e),c=F.to((p[4]+p[7])/2,(p[5]+p[8])/2),cat=lt920Cat(r.B.L[p[0]].n),fake={cat},s=lt920Label(p),dw=cat==='door'||cat==='window';
+    ctx.save();ctx.font=(dw?'':'600 ')+'10px '+(dw?MONO:FONT);const S0=tagShape(fake,s),wmm=ctx.measureText(s).width/10*S0[3];ctx.restore();
+    const S=tagShape(fake,s,wmm),ol=tagOutline(c,S,sc);g.path(ol);ctx.fillStyle=col.paper;ctx.fill();ctx.strokeStyle=col.ink;ctx.lineWidth=g.lw(0.13);ctx.stroke();
+    g.text(s,c,S[3],{mono:dw,bold:!dw,color:col.ink})}});
+/* Tag All Not Tagged: Include elements from linked files, with the linked categories to tag */
+{const f0=dlgTagAll;dlgTagAll=function(){const r=f0.apply(this,arguments);try{const v=activeView(),D=$('#dlg'),run=D&&D.open&&D.querySelector('[data-ta="run"]');if(!v||v.kind!=='plan'||!run||D.querySelector('#lt920'))return r;
+    const pick=ui.tagAll||(ui.tagAll={cats:['room','area','door','window'],lead:false}),cn={};for(const c of Object.keys(LT920C)){const n=lt920Lacking(v,[c]).length;if(n)cn[c]=n}const ks=Object.keys(cn);if(!ks.length)return r;
+    if(!Array.isArray(pick.lk920c))pick.lk920c=['IfcDoor','IfcWindow'];
+    const box=D.querySelector('.chks');if(box)box.insertAdjacentHTML('afterend',`<div class="fr" style="margin-top:10px"><label for="lt920">${t('lt920_inc')}</label><input type="checkbox" id="lt920"${pick.lk920?' checked':''}></div><div class="chks lt920c">${ks.map(c=>`<label><input type="checkbox" data-lt920c="${c}"${pick.lk920c.includes(c)?' checked':''}${pick.lk920?'':' disabled'}>${esc(t('cat_'+LT920C[c]))} (${cn[c]})</label>`).join('')}</div>`);
+    const H=ui.dlg,c0=H&&H.change,k0=H&&H.click;if(!H)return r;
+    H.change=function(ev){const x=ev.target;if(x.id==='lt920'){pick.lk920=x.checked;for(const q of D.querySelectorAll('[data-lt920c]'))q.disabled=!x.checked;return}
+      if(x.dataset&&x.dataset.lt920c){const c=x.dataset.lt920c,i=pick.lk920c.indexOf(c);if(x.checked){if(i<0)pick.lk920c.push(c)}else if(i>=0)pick.lk920c.splice(i,1);return}return c0&&c0.apply(this,arguments)};
+    H.click=function(ev){const a=ev.target.dataset&&ev.target.dataset.ta;if(a!=='run'||!pick.lk920)return k0&&k0.apply(this,arguments);
+      const add=lt920Lacking(v,pick.lk920c.filter(c=>LT920C[c])),own=[...D.querySelectorAll('.chks:not(.lt920c) input[data-ta]')].some(q=>q.checked);
+      if(!own&&!add.length){toast(t('tagall_pick'));return}
+      const out=own?k0&&k0.apply(this,arguments):undefined;
+      if(add.length){edit(()=>{v.ltg920=lt920Of(v).concat(add);if(v.tags===false)v.tags=true});if(!own){closeDlg();toast(t('tagall_done',add.length))}}return out}}catch(x){}return r}}
+/* the link's Properties: how many of its elements this view tags, and a button to remove them */
+XP.push((c,els)=>{if(c!=='link'||els.length!==1)return'';const e=els[0],v=activeView();if(!v||v.kind!=='plan')return'';const n=lt920Of(v).filter(x=>x.l===e.id).length;if(!n)return'';
+  return PR.ro('lt920_n',String(n))+`<div class="pa"><button class="btn" data-act="lt920rm" data-arg="${e.id}">${t('lt920_rm')}</button></div>`});
+XA.lt920rm=arg=>{const v=activeView(),id=+arg;if(!v)return;edit(()=>{const L=lt920Of(v).filter(x=>x.l!==id);if(L.length)v.ltg920=L;else delete v.ltg920})};
+XC.push(()=>{for(const v of P.views||[]){if(!v||v.ltg920===undefined)continue;const seen=new Set(),L=[];
+  if(v.kind==='plan'&&Array.isArray(v.ltg920))for(const x of v.ltg920){if(!x||typeof x.g!=='string'||!x.g||x.g.length>64)continue;const e=(P.els||[]).find(q=>q&&q.id===+x.l);if(!e||e.cat!=='link')continue;
+    const B=CADB.get(e.key);if(B&&Array.isArray(B.pr)&&!B.pr.some(p=>p[2]===x.g))continue;const k=e.id+'|'+x.g;if(seen.has(k))continue;seen.add(k);L.push({l:e.id,g:x.g})}
+  if(L.length)v.ltg920=L.slice(0,2000);else delete v.ltg920}});
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -74405,6 +74460,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.917 · ลิงก์โมเดลแบบครึ่งโทนและแบบรองพื้นแสดงจางในมุมมอง 3D รูปตัด และรูปด้านด้วย แบบ Revit
 - V1.918 · ตารางประตู หน้าต่าง เฟอร์นิเจอร์ และผนัง รวมชิ้นงานในลิงก์ IFC ได้ (Include elements in links) แบบ Revit
 - V1.919 · ตารางโครงสร้าง ปรับอากาศ ประปา/ดับเพลิง และไฟฟ้า รวมชิ้นงานในลิงก์ IFC ได้ด้วย แบบ Revit
+- V1.920 · ติดป้ายชิ้นงานในลิงก์ IFC ได้ (คลิกด้วยเครื่องมือป้าย หรือ ติดป้ายทั้งหมด รวมชิ้นงานจากไฟล์ที่ลิงก์) แบบ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -75525,6 +75581,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.917 · Halftone and underlay links drawn faded in 3D views, sections and elevations too, as Revit
 - V1.918 · Door, window, furniture and wall schedules can include the elements of linked IFC models (Include elements in links), as Revit
 - V1.919 · Structure, HVAC, Plumbing & Fire Protection and Electrical schedules can include the elements of linked IFC models too, as Revit
+- V1.920 · Tag elements of linked IFC models (the Tag tool, and Tag All Not Tagged › Include elements from linked files), as Revit
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -82426,6 +82483,12 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.920 test API: tags of elements in links */
+window.PenumBIM.r920={tags:vid=>{const v=viewById(vid);return v&&v.ltg920?JSON.parse(JSON.stringify(v.ltg920)):null},lacking:(vid,c)=>lt920Lacking(viewById(vid),c||Object.keys(LT920C)).length,
+  labels:vid=>lt920Of(viewById(vid)).map(x=>{const r=lt920Prod(x);return r?[r.B.L[r.p[0]].n,lt920Label(r.p)]:null}),
+  click:(vid,x,y)=>{const v=viewById(vid),nav=navOf(v);setTool('tag');toolClick(PANES[ui.ap],v,{x:x*nav.s+nav.ox,y:y*nav.s+nav.oy,exact:{x,y}},null);return lt920Of(v).length},
+  center:(id,g)=>{const e=IDX.get(id),B=ifcOf(e),p=B.pr.find(q=>q[2]===g),F=linkF(e);return F.to((p[4]+p[7])/2,(p[5]+p[8])/2).map(Math.round)},
+  prods:(id,cls)=>{const e=IDX.get(id),B=ifcOf(e);return B.pr.filter(p=>B.L[p[0]].n===cls).map(p=>[p[2],p[1],p[6],p[9]])}};
 /* V1.919 test API: Include elements in links in structural and MEP schedules */
 window.PenumBIM.r919={can:k=>!!LNK918[k]};
 /* V1.918 test API: Include elements in links */
