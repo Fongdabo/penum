@@ -14651,7 +14651,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=944,V1_NAME='V1.934';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=945,V1_NAME='V1.935';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -71727,6 +71727,50 @@ function dlgSx934(v){const o=sxOpt934(),dk=o.dl==='\t'?'tab':o.dl===','?'comma':
   show()}
 const SX934={last:null};
 {const f0=exportCSV;exportCSV=function(pi){let v=viewById(ui.panes[pi]);if(!v||v.kind!=='schedule')v=activeView();if(!v||v.kind!=='schedule')return f0.apply(this,arguments);dlgSx934(v)}}
+/* ===== 935 PDF: separate files and a naming rule (Revit: Export PDF › File: Combine multiple selected views/sheets into a single file, or Create
+   separate files, with a Naming rule built from sheet parameters) =====
+   Print has a File part: One file (as before) or Separate files, one PDF for each sheet, named by a rule: the fields {number} (Sheet Number), {name}
+   (Sheet Name), {project} (Project Name), {projno} (Project Number) and {date} (today, YYYY-MM-DD) with any text between them, default
+   "{number} - {name}"; an example shows the first file's name.  Several files come in one .zip (a browser saves one download at a time); one sheet
+   gives its PDF alone.  The choice is kept with the print settings of this session; the rule with the project (P.pdfnm935). */
+Object.assign(STR,{pr_file935:['ไฟล์ (File)','File'],pr_one935:['รวมเป็นไฟล์เดียว (Combine into a single file)','Combine into a single file'],
+  pr_sep935:['แยกไฟล์ทีละแผ่นงาน (Create separate files)','Create separate files'],pr_nm935:['กฎการตั้งชื่อ (Naming rule)','Naming rule'],
+  pr_nmh935:['ช่องที่ใช้ได้: {number} เลขแผ่น · {name} ชื่อแผ่น · {project} ชื่อโครงการ · {projno} เลขที่โครงการ · {date} วันที่','Fields: {number} Sheet Number · {name} Sheet Name · {project} Project Name · {projno} Project Number · {date} date'],
+  pr_ex935:['ตัวอย่าง: {0}','Example: {0}'],pr_zip935:['{0} ไฟล์ PDF อยู่ใน .zip เดียว','{0} PDF files in one .zip'],pr_cur935:['ใช้ได้เมื่อพิมพ์แผ่นงาน','For sheets only']});
+const PDFNM935='{number} - {name}';
+const pdfRule935=()=>typeof P.pdfnm935==='string'&&P.pdfnm935.trim()?P.pdfnm935:PDFNM935;
+/* the file name of sheet sh by rule r (no extension) */
+function pdfName935(sh,r){const d=new Date(),pad=n=>String(n).padStart(2,'0'),F={number:sh.number,name:sh.name,project:P.info&&P.info.name,projno:P.info&&P.info.number,date:d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+  const s=String(r||PDFNM935).replace(/\{(\w+)\}/g,(m,k)=>k in F?String(F[k]==null?'':F[k]):m).replace(/[\\/:*?"<>|\u0000-\u001f]+/g,'-').replace(/\s+/g,' ').trim().slice(0,120);
+  return s||String(sh.number||'sheet')}
+const PR935={arm:false,last:null};
+{const f0=exportPDF;exportPDF=async function(all,O){const arm=PR935.arm;PR935.arm=false;O=O||{};if(arm&&ui.pr&&ui.pr.sep935)O=Object.assign({},O,{sep:1});
+  if(!O.sep)return f0.call(this,all,O);
+  const v=activeView(),list=O.list?O.list:all?P.views.filter(x=>x.kind==='sheet').sort((a,b)=>String(a.number).localeCompare(String(b.number),undefined,{numeric:true})):v&&v.kind==='sheet'?[v]:null;
+  if(!list)return f0.call(this,all,Object.assign({},O,{sep:0}));
+  const rule=O.nm||pdfRule935(),files=[],used=new Set(),sf=saveFile;
+  try{for(const sh of list){let got=null;saveFile=async(name,data)=>{got=data;return true};try{await f0.call(this,false,Object.assign({},O,{sep:0,list:[sh]}))}finally{saveFile=sf}
+      if(!got)continue;const data=got instanceof Blob?new Uint8Array(await got.arrayBuffer()):typeof got==='string'?new TextEncoder().encode(got):got;let n=pdfName935(sh,rule);while(used.has(n.toLowerCase()))n+='_';used.add(n.toLowerCase());files.push({name:n+'.pdf',data})}}
+  finally{saveFile=sf}
+  if(!files.length){toast(t('export_na'));return}
+  let ok;if(files.length===1){PR935.last={zip:null,names:[files[0].name],sizes:[files[0].data.length],pdf:files.every(f=>f.data[0]===0x25&&f.data[1]===0x50)};ok=await saveFile(files[0].name,files[0].data,'application/pdf')}
+  else{const zn=fname('-PDF','.zip');PR935.last={zip:zn,names:files.map(f=>f.name),sizes:files.map(f=>f.data.length),pdf:files.every(f=>f.data[0]===0x25&&f.data[1]===0x50)};ok=await saveFile(zn,zipStore(files),'application/zip');if(ok)setTimeout(()=>toast(t('pr_zip935',files.length),6000),900)}
+  if(!ok)toast(t('export_na'))}}
+/* the File part of Print */
+{const f0=dlgPrint;dlgPrint=function(){const r=f0.apply(this,arguments);try{const D=ui.pr,dc=$('#dlg .dc');if(!D||!dc||dc.querySelector('[data-pr935]'))return r;const v=activeView(),cur=D.range==='cur'&&!(v&&v.kind==='sheet');
+    const first=D.range==='cur'?v:P.views.filter(x=>x.kind==='sheet'&&(D.range==='all'||(D.pick&&D.pick.has(x.id)))).sort((a,b)=>String(a.number).localeCompare(String(b.number),undefined,{numeric:true}))[0];
+    const sep=!!D.sep935&&!cur;
+    dc.insertAdjacentHTML('beforeend',`<div class="pg" style="margin:8px -16px 4px;padding-left:16px">${t('pr_file935')}</div><div class="chks"><label><input type="radio" name="pr935" data-pr935="sep" value="0"${sep?'':' checked'}> ${t('pr_one935')}</label><label><input type="radio" name="pr935" data-pr935="sep" value="1"${sep?' checked':''}${cur?' disabled':''}> ${t('pr_sep935')}</label></div>`+
+      (cur?`<p class="note">${t('pr_cur935')}</p>`:sep?`<label style="display:flex;gap:10px;align-items:center;margin:6px 0"><span style="flex:0 0 150px">${t('pr_nm935')}</span><input data-pr935="nm" style="flex:1" value="${esc(pdfRule935())}"></label><p class="note">${esc(t('pr_nmh935'))}</p><p class="note" id="pr935ex" style="font-weight:600">${first&&first.kind==='sheet'?esc(t('pr_ex935',pdfName935(first,pdfRule935())+'.pdf')):''}</p>`:''));
+    PR935.first=first&&first.kind==='sheet'?first:null}catch(x){}return r}}
+document.addEventListener('change',e=>{const el=e.target,k=el&&el.dataset&&el.dataset.pr935;if(!k||!ui.pr)return;e.stopPropagation();
+  if(k==='sep'){ui.pr.sep935=el.value==='1'?1:0;dlgPrint();return}
+  if(k==='nm'){const s=el.value.trim().slice(0,200);if(s!==pdfRule935())edit(()=>{if(s&&s!==PDFNM935)P.pdfnm935=s;else delete P.pdfnm935})}},true);
+document.addEventListener('input',e=>{const el=e.target;if(!el||!el.dataset||el.dataset.pr935!=='nm')return;const ex=$('#pr935ex');if(ex&&PR935.first)ex.textContent=t('pr_ex935',pdfName935(PR935.first,el.value||PDFNM935)+'.pdf')},true);
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#dlg [data-prx="go"]');if(!b)return;const nm=$('#dlg [data-pr935="nm"]');
+  if(nm){const s=nm.value.trim().slice(0,200);if(s!==pdfRule935())edit(()=>{if(s&&s!==PDFNM935)P.pdfnm935=s;else delete P.pdfnm935})}PR935.arm=!!$('#dlg [data-pr935="sep"][value="1"]:checked')},true);
+XC.push(()=>{if(P.pdfnm935!==undefined&&!(typeof P.pdfnm935==='string'&&P.pdfnm935.trim()&&P.pdfnm935!==PDFNM935))delete P.pdfnm935;else if(typeof P.pdfnm935==='string')P.pdfnm935=P.pdfnm935.slice(0,200)});
+XA.print=dlgPrint;
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -74922,6 +74966,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.932 · ตัวเลือก (Options) มีส่วนการดับเบิลคลิก: มุมมองบนแผ่นงานจะเปิดใช้มุมมอง เปิดในแท็บ หรือไม่ทำอะไร และกลุ่มจะแก้ไขกลุ่มหรือไม่ทำอะไร แบบ Revit 2026.1
 - V1.933 · ตรวจซ่อมไฟล์ (Audit) ในแท็บจัดการ › ตรวจสอบ: หา ID ซ้ำ ตัวนับ ID ต่ำ ชนิดที่ ID ซ้ำ และตำแหน่งที่ไม่ใช่ตัวเลข แล้วซ่อมให้ และเลือกให้ตรวจทุกครั้งที่เปิดไฟล์ได้ แบบ Revit
 - V1.934 · ส่งออกตาราง (Export Schedule) มีตัวเลือกแบบ Revit: ส่งออกชื่อตาราง หัวคอลัมน์ หัวคอลัมน์ที่จัดกลุ่ม หัวกลุ่ม ท้ายกลุ่ม และบรรทัดว่าง ตัวคั่นช่อง (แท็บ จุลภาค อัฒภาค เว้นวรรค หรืออื่น ๆ) และตัวครอบข้อความ พร้อมตัวอย่าง
+- V1.935 · พิมพ์ PDF แยกไฟล์ทีละแผ่นงานได้ (Create separate files) พร้อมกฎการตั้งชื่อจากเลขแผ่น ชื่อแผ่น ชื่อและเลขที่โครงการ และวันที่ แบบ Revit หลายไฟล์รวมใน .zip เดียว
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -76057,6 +76102,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.932 · Options › Double-click Options: a view on a sheet activates, opens in its tab or does nothing; a group is edited or only selected, as Revit 2026.1
 - V1.933 · Manage › Inquiry › Audit finds shared IDs, a low ID counter, types sharing an ID and positions that are not numbers, and repairs them; Audit when opening a file, as Revit
 - V1.934 · Export Schedule options as Revit: export title, column headers, grouped column headers, group headers, footers and blank lines; field delimiter (Tab, Comma, Semicolon, Space, Other) and text qualifier, with a preview
+- V1.935 · Print: PDF as separate files, one per sheet, named by a naming rule (Sheet Number, Sheet Name, Project Name and Number, date), as Revit; several files come in one .zip
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -82958,6 +83004,9 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.935 test API: separate PDF files */
+window.PenumBIM.r935={name:(id,r)=>{const s=viewById(id);return s?pdfName935(s,r):null},rule:()=>pdfRule935(),raw:()=>P.pdfnm935===undefined?null:P.pdfnm935,
+  go:async(ids,o)=>{const list=ids?ids.map(id=>viewById(id)):null;PR935.last=null;await exportPDF(!ids,Object.assign({proc:'ras',dpi:50,color:'color',size:'A3'},list?{list}:{},o||{}));return PR935.last},last:()=>PR935.last,clear:()=>{PR935.last=null;return true}};
 /* V1.934 test API: export schedule options */
 window.PenumBIM.r934={text:(id,o)=>{const v=viewById(id);return v?schedExport934(v,o||{}):null},rows:s=>csvRows934(s),opt:()=>JSON.parse(JSON.stringify(optGet333().sx934||{})),cols:id=>{const S=schedView(P,viewById(id),t);return{cols:S.cols.map(c=>c.k),rows:S.rows.map(r=>r._g||''),foot:!!S.foot,hg:!!S.hg}},last:()=>SX934.last?{name:SX934.last.name,text:SX934.last.text}:null};
 /* V1.933 test API: audit */
