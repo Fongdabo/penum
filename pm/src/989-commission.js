@@ -203,7 +203,7 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .tv-g2.kc-g4{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:900px){.tv-g2.kc-g4{grid-template-columns:1fr 1fr}}
 </style>`);
-/* 4.99.99 โครงการ › งบและเบิกงวด › ค่าคอม/อินเซนทีฟ (user: "ควรจะอยู่ข้อ งบและเบิกงวดไหม"): the requests charged to this project, their
+/* 4.99.100 โครงการ › งบและเบิกงวด › ค่าคอม/อินเซนทีฟ (user: "ควรจะอยู่ข้อ งบและเบิกงวดไหม"): the requests charged to this project, their
    totals and a button that starts one for it. The requests themselves stay in บุคคล / บัญชี (payroll and accounting approve and pay). */
 {const sb=subTabs;subTabs=function(k,list){if(k==='cost'&&Array.isArray(list)&&!list.some(x=>x[0]==='com')&&list.some(x=>x[0]==='exp'))list=[...list,['com','ค่าคอม/อินเซนทีฟ']];return sb(k,list)}}
 function kcPjPage(){kcEnsure();const L=CO().com.filter(e=>e.proj===P.id),paid=L.filter(e=>e.status==='paid'),wait=L.filter(e=>!['paid','no','draft'].includes(e.status));
