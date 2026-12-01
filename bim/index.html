@@ -14651,7 +14651,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=942,V1_NAME='V1.932';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=943,V1_NAME='V1.933';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -71621,6 +71621,65 @@ document.addEventListener('dblclick',e=>{const pn=PANES.find(q=>q&&q.cv===e.targ
     if(m==='open'&&viewById(vp.view))showView(vp.view);else{ui.sel=new Set([vp.id]);refresh()}return}
   if(v.kind==='plan'&&dc932('grp')==='none'&&!ui.act&&!ui.ge){const p=typeof rotIn==='function'?rotIn(pn,v,p0):p0,h=hitPlan(v,p),el=h&&IDX.get(h.id);
     if(!el||!el.grp||!P.els.includes(el))return;e.preventDefault();e.stopPropagation();ui.sel=new Set([el.id]);refresh()}},true);
+/* ===== 933 Audit (Revit: Open › Audit, Manage the file: it scans the project for damaged data and repairs it) =====
+   Manage › Inquiry › Audit looks through the project for what can go wrong in a file that was edited by hand, cut off while it was saved, or
+   joined from parts: elements and views that share an ID (an element can then not be found, selected or deleted), an ID counter below the IDs in use
+   (the next element made would take an ID that is taken), types of one category sharing an ID, and elements whose position is not a number (a
+   NaN saved as null: they draw nowhere and break extents and zooms), levels without a height.  It lists what it found; Repair gives the later of two
+   elements with one ID a new ID, moves the counter past the largest ID, removes the broken elements, puts a level without a height at 0, and then
+   tidies the model as every change does, counting what that removed too.  Audit when Opening (kept on this computer, penum.bim.opt333 .aud933) runs it
+   on every project opened from a file. */
+Object.assign(STR,{a_aud933:['ตรวจซ่อมไฟล์ (Audit)','Audit'],aud_note933:['ตรวจหาข้อมูลเสียในโครงการ เช่น ID ซ้ำ ตัวนับ ID ต่ำกว่า ID ที่ใช้อยู่ หรือตำแหน่งที่ไม่ใช่ตัวเลข แล้วซ่อมให้ แบบ Audit ของ Revit','Looks for damaged data in the project (shared IDs, an ID counter below the IDs in use, positions that are not numbers) and repairs it, as Revit\'s Audit'],
+  aud_k_dup933:['องค์ประกอบหรือมุมมองที่ ID ซ้ำกัน','Elements or views that share an ID'],aud_k_seq933:['ตัวนับ ID ต่ำกว่า ID ที่ใช้อยู่','ID counter below the IDs in use'],aud_k_tdup933:['ชนิด (Type) ที่ ID ซ้ำกันในหมวดเดียวกัน','Types of one category that share an ID'],
+  aud_k_nan933:['องค์ประกอบที่ตำแหน่งไม่ใช่ตัวเลข','Elements whose position is not a number'],aud_k_lvl933:['ระดับชั้นที่ไม่มีความสูง','Levels without a height'],
+  aud_chk933:['รายการตรวจ','Check'],aud_n933:['พบ','Found'],aud_fix933:['ซ่อม (Repair)','Repair'],aud_ok933:['ไม่พบปัญหา ไฟล์นี้สมบูรณ์','No problems found: the project is sound'],
+  aud_found933:['พบ {0} ปัญหา','{0} problems found'],aud_open933:['ตรวจซ่อมทุกครั้งที่เปิดไฟล์ (Audit when opening)','Audit when opening a file'],
+  aud_done933:['ซ่อมแล้ว {0} ปัญหา · ลบองค์ประกอบที่ไม่สมบูรณ์เพิ่ม {1} ชิ้น','{0} problems repaired · {1} incomplete elements removed'],aud_onopen933:['ตรวจซ่อมตอนเปิดไฟล์: ซ่อม {0} ปัญหา','Audit on opening: {0} problems repaired'],
+  aud_more933:['และอีก {0}','and {0} more']});
+BTN['@aud933']=['warn',''];
+{const mg=RIBBON.find(r=>r.id==='manage'),pi=mg&&mg.panels.find(p=>p.t==='p_inquiry');if(pi&&!pi.b.includes('@aud933')){const i=pi.b.indexOf('@warn');pi.b.splice(i<0?pi.b.length:i+1,0,'@aud933')}}
+const AUD_K933=['dup','seq','tdup','nan','lvl'];
+/* is a coordinate a number: the keys a category's shape needs */
+function audBad933(e){const G=GEOM[e.cat],f=v=>typeof v==='number'&&isFinite(v);
+  if(G==='line')return!['x1','y1','x2','y2'].every(k=>f(e[k]));
+  if(G==='point')return('x' in e||'y' in e)&&!(f(e.x)&&f(e.y));
+  if(G==='poly')return!Array.isArray(e.pts)||e.pts.some(p=>!Array.isArray(p)||!f(p[0])||!f(p[1]));
+  if(G==='host')return'pos' in e&&!f(e.pos);
+  return false}
+/* the problems of project Q: {k: [{id, cat, name}]}; fix: repair them in Q (inside an edit) */
+function audit933(Q,fix){const R={};for(const k of AUD_K933)R[k]=[];const lab=o=>({id:o.id,cat:o.cat||o.kind||'',name:String(o.name||o.mark||'')});
+    /* elements whose position is not a number, levels without a height */
+  for(const a of [Q.els,Q.ann])if(Array.isArray(a))for(const e of a)if(e&&audBad933(e))R.nan.push(lab(e));
+  for(const l of Q.levels||[])if(l&&!(typeof l.elev==='number'&&isFinite(l.elev)))R.lvl.push(lab(l));
+  if(fix){const bad=new Set(R.nan.map(x=>x.id));if(bad.size){Q.els=Q.els.filter(e=>!(e&&bad.has(e.id)&&audBad933(e)));Q.ann=Q.ann.filter(e=>!(e&&bad.has(e.id)&&audBad933(e)))}for(const l of Q.levels||[])if(l&&!(typeof l.elev==='number'&&isFinite(l.elev)))l.elev=0}
+  /* the largest ID in use: elements, views, viewports, groups and types */
+  let mx=0;const see=o=>{if(o&&typeof o.id==='number'&&isFinite(o.id)&&o.id>mx)mx=o.id};
+  for(const a of [Q.levels,Q.grids,Q.els,Q.ann,Q.sections,Q.views,Q.groups,Q.ggrids])for(const o of Array.isArray(a)?a:[])see(o);
+  for(const v of Q.views||[])for(const p of v&&Array.isArray(v.vps)?v.vps:[])see(p);
+  for(const k in Q.types||{})for(const o of Array.isArray(Q.types[k])?Q.types[k]:[])see(o);
+  if(!(typeof Q.seq==='number'&&isFinite(Q.seq))||Q.seq<=mx){R.seq.push({id:Q.seq,cat:'',name:String(mx)});if(fix)Q.seq=mx+1}
+  /* one ID, two of them: the first keeps it */
+  const seen=new Set();for(const a of [Q.levels,Q.grids,Q.els,Q.ann,Q.sections,Q.views])for(const o of Array.isArray(a)?a:[]){if(!o)continue;if(seen.has(o.id)){R.dup.push(lab(o));if(fix)o.id=Q.seq++}seen.add(o.id)}
+  for(const v of Q.views||[])for(const p of v&&Array.isArray(v.vps)?v.vps:[]){if(seen.has(p.id)){R.dup.push({id:p.id,cat:'vp',name:''});if(fix)p.id=Q.seq++}seen.add(p.id)}
+  for(const k in Q.types||{}){const A=Array.isArray(Q.types[k])?Q.types[k]:[],s=new Set();for(const T of A){if(!T)continue;if(s.has(T.id)){R.tdup.push({id:T.id,cat:k,name:String(T.name||'')});if(fix)T.id=Q.seq++}s.add(T.id)}}
+  return R}
+const audCount933=R=>AUD_K933.reduce((n,k)=>n+R[k].length,0);
+/* repair the project: one undo step; how many problems, and how many elements the tidying after it removed */
+/* not through edit(): the IDs given here are not new elements, so what is done to new ones (phase, workset, group being edited) must not be */
+function auditFix933(){const R=audit933(P,false),n=audCount933(R);if(!n)return{n:0,rm:0};const cnt=()=>P.els.length+P.ann.length;
+  snapshot();const c0=cnt();audit933(P,true);const c1=cnt();commit();const rm=Math.max(0,c1-cnt());ui.sel=new Set();refresh();return{n,rm}}
+function dlgAud933(){const R=audit933(P,false),n=audCount933(R),o=optGet333(),nm=it=>{const s=it.cat?(STR['cat_'+it.cat]?t('cat_'+it.cat):it.cat):'';return esc((s?s+' ':'')+(it.name?'«'+it.name+'» ':'')+'ID '+it.id)};
+  const rows=AUD_K933.map(k=>{const L=R[k];return`<tr${L.length?' class="aud-bad"':''}><td>${t('aud_k_'+k+'933')}${L.length&&k!=='seq'?`<div class="note" style="margin:2px 0 0">${L.slice(0,4).map(nm).join(' · ')}${L.length>4?' · '+t('aud_more933',L.length-4):''}</div>`:''}</td><td style="text-align:right;font-weight:600">${L.length}</td></tr>`}).join('');
+  openDlg(t('a_aud933'),`<p class="note">${t('aud_note933')}</p><table class="aud933" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">${t('aud_chk933')}</th><th style="text-align:right">${t('aud_n933')}</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="note" id="aud933N" aria-live="polite" style="font-weight:600">${n?t('aud_found933',n):t('aud_ok933')}</p><label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-aud933="open"${o.aud933?' checked':''}>${t('aud_open933')}</label>`,
+    `<span style="flex:1"></span><button class="btn" data-close="1">${t('close')}</button><button class="btn primary" data-aud933="fix"${n?'':' disabled'}>${t('aud_fix933')}</button>`,
+    {click(e){if(e.target.dataset.aud933!=='fix')return;const r=auditFix933();toast(t('aud_done933',r.n,r.rm),6000);dlgAud933()},
+     change(e){if(e.target.dataset.aud933!=='open')return;const q=Object.assign({},optGet333());if(e.target.checked)q.aud933=1;else delete q.aud933;optSet333(q)}})}
+XA.aud933=dlgAud933;
+{const f0=optClean333;optClean333=function(o){const r=f0.apply(this,arguments);if(o&&typeof o==='object'&&o.aud933)r.aud933=1;return r}}
+/* Audit when opening: after a project file is opened */
+{const f0=loadText;loadText=function(txt){const v0=VER,r=f0.apply(this,arguments);try{if(optGet333().aud933&&VER!==v0){const q=auditFix933();if(q.n)toast(t('aud_onopen933',q.n),6000)}}catch(x){}return r}}
+{const s=document.createElement('style');s.textContent='.aud933 td,.aud933 th{padding:6px 8px;border-bottom:1px solid var(--line,#ddd);vertical-align:top}.aud933 tr.aud-bad td:last-child{color:#c0392b}';document.head.appendChild(s)}
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -74814,6 +74873,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.930 · ตารางรายการแผ่นงานมีคอลัมน์ ความกว้างแผ่นงาน ความสูงแผ่นงาน และมาตราส่วน และคุณสมบัติของแผ่นงานแสดงค่าเหล่านี้ แบบ Revit 2026
 - V1.931 · คลิกขวาแผ่นงานใน Project Browser หรือแท็บของแผ่นงาน เปิดมุมมองที่วางอยู่บนแผ่นนั้นได้จากรายการ และปุ่ม มุมมองบนแผ่นงาน ในคุณสมบัติ แบบ Revit 2026.1
 - V1.932 · ตัวเลือก (Options) มีส่วนการดับเบิลคลิก: มุมมองบนแผ่นงานจะเปิดใช้มุมมอง เปิดในแท็บ หรือไม่ทำอะไร และกลุ่มจะแก้ไขกลุ่มหรือไม่ทำอะไร แบบ Revit 2026.1
+- V1.933 · ตรวจซ่อมไฟล์ (Audit) ในแท็บจัดการ › ตรวจสอบ: หา ID ซ้ำ ตัวนับ ID ต่ำ ชนิดที่ ID ซ้ำ และตำแหน่งที่ไม่ใช่ตัวเลข แล้วซ่อมให้ และเลือกให้ตรวจทุกครั้งที่เปิดไฟล์ได้ แบบ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -75947,6 +76007,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.930 · Sheet lists have the Sheet Width, Sheet Height and Scale fields, and a sheet's Properties show them, as Revit 2026
 - V1.931 · Right-click a sheet in the Project Browser or its tab to open any view placed on it from a list, and Views on Sheet in its Properties, as Revit 2026.1
 - V1.932 · Options › Double-click Options: a view on a sheet activates, opens in its tab or does nothing; a group is edited or only selected, as Revit 2026.1
+- V1.933 · Manage › Inquiry › Audit finds shared IDs, a low ID counter, types sharing an ID and positions that are not numbers, and repairs them; Audit when opening a file, as Revit
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -82848,6 +82909,9 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.933 test API: audit */
+window.PenumBIM.r933={find:()=>{const R=audit933(P,false),o={};for(const k of AUD_K933)o[k]=R[k].length;return o},fix:()=>{const r=auditFix933();return{n:r.n,rm:r.rm}},open:on=>{const q=Object.assign({},optGet333());if(on)q.aud933=1;else delete q.aud933;optSet333(q);return!!optGet333().aud933},
+  ids:()=>{const a=[];for(const L of [P.levels,P.grids,P.els,P.ann,P.sections,P.views])for(const o of L)a.push(o.id);return{n:a.length,u:new Set(a).size,seq:P.seq,max:Math.max(...a)}}};
 /* V1.932 test API: double-click options */
 window.PenumBIM.r932={get:()=>JSON.parse(JSON.stringify(optGet333().dc932||{})),set:o=>{const q=Object.assign({},optGet333());q.dc932=o;optSet333(q);return JSON.parse(JSON.stringify(optGet333().dc932||{}))},
   vpAt:(sid,vid)=>{const sh=viewById(sid),vp=sh&&sh.vps.find(q=>q.id===vid),pn=PANES[ui.ap];if(!vp||!pn)return null;const n=navOf(sh),r=pn.cv.getBoundingClientRect();return{x:r.left+vp.x*n.s+n.ox,y:r.top+vp.y*n.s+n.oy}}};
