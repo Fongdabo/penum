@@ -28,7 +28,9 @@ function sbrIdParse(txt,dig){const t=bkrNorm(txt),L=t.split(/\n/).map(x=>x.trim(
   let ai=L.findIndex(x=>/ที่อยู่/.test(x));
   if(ai<0)ai=L.findIndex(x=>/\d+\/\d+|หมู่|ตำบล|ต\.\s?[\u0E00-\u0E7F]|แขวง|ถนน|ถ\.\s?[\u0E00-\u0E7F]|ซอย/.test(x)&&!/เกิด|วันออกบัตร|หมดอายุ|Date of|ศาสนา/.test(x));
   if(ai>=0){let a=L[ai].replace(/^.*?ที่อยู่\s*:?\s*/,'').replace(/^[^\d\u0E00-\u0E7F]+/,'');const nx=L[ai+1]||'';if(nx&&/(จ\.|จังหวัด|อ\.|อำเภอ|เขต|แขวง|ต\.|ตำบล|กรุงเทพ)/.test(nx)&&!/วันออกบัตร|Date of|เจ้าพนักงาน/.test(nx))a+=' '+nx;
-    a=a.replace(/[|“”"_~]/g,'').replace(/\s+/g,' ').trim();if(a.length>=6)o.addr=a}
+    // 4.99.110 (user: "อันนี้คืออะไร"): the province line also carries the issue/expiry dates and photo noise; stop at the province
+    a=a.replace(/[|“”"_~]/g,'').replace(/\s+/g,' ').trim().replace(/((?:จ\.|จังหวัด)\s?[\u0E00-\u0E7F]{2,}|กรุงเทพมหานคร|กรุงเทพฯ)[\s\S]*$/,'$1')
+      .split(' ').filter(w=>/[\u0E00-\u0E7F\d]/.test(w)&&!/^[-–—.]+$/.test(w)).join(' ').trim();if(a.length>=6)o.addr=a}
   return o}
 // the OCR of 989-bank-read.js with a stop test of our own (an ID card has no bank words to stop on)
 async function sbrOcr(src,good,digits){sbrSay('กำลังโหลดตัวอ่านตัวอักษร (ครั้งแรกใช้เวลาสักครู่)…');await bkrLoad();
