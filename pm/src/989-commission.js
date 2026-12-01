@@ -39,9 +39,11 @@ const kcNext={pend:'mgr',mgr:'acc',acc:'ok',ok:'paid'};
 
 NEW.com=arr=>{const u=me()||{};if(Array.isArray(arr))kcPrune(arr,'');return {no:nextNo('CM-',arr),date:today(),kind:'com',payee:'staff',req:u.id||'',staff:u.id||'',name:'',idno:'',addr:'',phone:'',ent:'ind',bank:'',bko:'',bno:'',bnm:'',
   proj:'',q:'',ref:'',base:'',pct:'',amt:'',whtp:3,note:'',status:'draft',log:[]}};
-// picking a quotation fills the base with its price before VAT and its project; an outside name typed before fills the rest
-HOOK.push(p=>{const m=/^co\.com\.([^.]+)\.(q|name|payee)$/.exec(p);if(!m)return;const e=(CO().com||[]).find(x=>x.id===m[1]);if(!e)return;
-  if(m[2]==='q'){const Q=kcQ(e);if(Q){try{e.base=Math.round(qCalc(Q).net*100)/100}catch(x){}if(!e.proj&&Q.pj&&DB.projects[Q.pj])e.proj=Q.pj}}
+// picking a quotation fills the base with its price before VAT and its project (4.99.112, user: "โครงการกับงานไม่ตรงกัน": always, and
+// picking another project drops a quotation of a different project; the list shows only that project's quotations); an outside name typed before fills the rest
+HOOK.push(p=>{const m=/^co\.com\.([^.]+)\.(q|name|payee|proj)$/.exec(p);if(!m)return;const e=(CO().com||[]).find(x=>x.id===m[1]);if(!e)return;
+  if(m[2]==='q'){const Q=kcQ(e);if(Q){try{e.base=Math.round(qCalc(Q).net*100)/100}catch(x){}if(Q.pj&&DB.projects[Q.pj])e.proj=Q.pj}}
+  else if(m[2]==='proj'){const Q=kcQ(e);if(Q&&Q.pj&&Q.pj!==e.proj){try{if(n(e.base)===Math.round(qCalc(Q).net*100)/100)e.base=''}catch(x){}e.q=''}}
   else if(m[2]==='payee'){if(e.payee==='ext'&&!n(e.whtp))e.whtp=3}
   else{const nm=String(e.name||'').trim();const prev=nm&&CO().com.filter(x=>x!==e&&x.payee==='ext'&&String(x.name||'').trim()===nm).pop();
     if(prev)['idno','addr','phone','ent','bank','bko','bno','bnm','bkf','idf'].forEach(k=>{if(!e[k]&&prev[k])e[k]=typeof prev[k]==='object'?Object.assign({},prev[k]):prev[k]})}});
@@ -98,7 +100,7 @@ function kcEditor(e){const ed=kcEdit(e),base=`co.com.${e.id}`,c=kcCalc(e),st=kcS
   const sel=(k,O)=>ed?`<select data-p="${base}.${k}">${O.map(([v,l])=>`<option value="${esc(v)}"${String(v)===String(e[k]??'')?' selected':''}>${esc(l)}</option>`).join('')}</select>`:ro(esc((O.find(x=>String(x[0])===String(e[k]??''))||['',''])[1]));
   const seg=(k,O)=>`<div class="tv-seg" role="group">${O.map(([v,l])=>`<button type="button"${ed?` data-a="kcSet" data-id="${e.id}" data-k="${k}" data-v="${v}"`:' disabled'} aria-pressed="${String(e[k])===v}">${l}</button>`).join('')}</div>`;
   const who=kcMineOnly()?[[u.id,u.name||u.code]]:staffOpts();
-  const pjO=[['','– ไม่ระบุ –'],...projects().map(p=>[p.id,p.name])],qO=[['','– ไม่ระบุ –'],...(CO().quotes||[]).filter(q=>q.status==='won'||q.id===e.q).map(q=>[q.id,`${q.no} ${q.title||q.cust||''}`.trim()])];
+  const pjO=[['','– ไม่ระบุ –'],...projects().map(p=>[p.id,p.name])],qO=[['','– ไม่ระบุ –'],...(CO().quotes||[]).filter(q=>(q.status==='won'&&(!e.proj||!q.pj||q.pj===e.proj))||q.id===e.q).map(q=>[q.id,`${q.no} ${q.title||q.cust||''}`.trim()])];
   const sb=s.bank?(BANKS.find(k=>k[0]===s.bank)||['',''])[1]:'';
   const payee=ext?`<div class="tv-g2">${fld('ชื่อ-สกุล / ชื่อบริษัทผู้รับเงิน',ed?`<input data-p="${base}.name" value="${esc(e.name||'')}" list="kcNames" placeholder="ชื่อที่เคยเบิกจะเติมข้อมูลให้">`:ro(esc(e.name)),'w')}
       ${fld('เลขบัตรประชาชน / เลขผู้เสียภาษี',txt('idno','13 หลัก'))}${fld('ประเภทผู้รับเงิน',sel('ent',KCENT))}${fld('โทร',txt('phone'))}${fld('ที่อยู่ (สำหรับ 50 ทวิ)',txt('addr'),'w')}
