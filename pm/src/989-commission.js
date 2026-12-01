@@ -203,3 +203,19 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .tv-g2.kc-g4{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:900px){.tv-g2.kc-g4{grid-template-columns:1fr 1fr}}
 </style>`);
+/* 4.99.100 โครงการ › งบและเบิกงวด › ค่าคอม/อินเซนทีฟ (user: "ควรจะอยู่ข้อ งบและเบิกงวดไหม"): the requests charged to this project, their
+   totals and a button that starts one for it. The requests themselves stay in บุคคล / บัญชี (payroll and accounting approve and pay). */
+{const sb=subTabs;subTabs=function(k,list){if(k==='cost'&&Array.isArray(list)&&!list.some(x=>x[0]==='com')&&list.some(x=>x[0]==='exp'))list=[...list,['com','ค่าคอม/อินเซนทีฟ']];return sb(k,list)}}
+function kcPjPage(){kcEnsure();const L=CO().com.filter(e=>e.proj===P.id),paid=L.filter(e=>e.status==='paid'),wait=L.filter(e=>!['paid','no','draft'].includes(e.status));
+  const row=e=>{const c=kcCalc(e),st=kcSt(e);return `<tr><td><b>${esc(e.no)}</b></td><td>${thD(e.date)}</td><td>${esc(kcKind(e))}</td><td>${esc(kcName(e))}<br><small class="muted">${e.payee==='ext'?'บุคคลภายนอก':'พนักงาน'}</small></td><td>${esc(e.ref||'')}</td><td class="r">${fmt(c.amt,2)}</td><td>${pl5(st[0],st[1])}</td><td><button type="button" class="btn sm" data-a="kcOpen" data-id="${e.id}">เปิด</button></td></tr>`};
+  return `<dl class="stats"><div><dt>จ่ายแล้ว (ลงต้นทุนโครงการ)</dt><dd>${fmt(sum(paid,e=>kcCalc(e).amt))} <small>บาท · ${paid.length} ใบ</small></dd></div><div><dt>รออนุมัติ / รอจ่าย</dt><dd>${fmt(sum(wait,e=>kcCalc(e).amt))} <small>บาท · ${wait.length} ใบ</small></dd></div></dl>
+  <section class="card"><h2><span>ค่าคอมมิชชั่น / ค่าอินเซนทีฟของโครงการนี้</span><small>ใบที่จ่ายแล้วลงเป็นค่าใช้จ่ายอื่นของโครงการให้เอง · ใบเบิกอนุมัติและจ่ายที่ บุคคล / บัญชี › เบิกค่าคอม/อินเซนทีฟ</small></h2>
+  <div class="tw"><table><thead><tr><th>เลขที่</th><th>วันที่</th><th>ประเภท</th><th>ผู้รับเงิน</th><th>รายละเอียด</th><th class="r">จำนวนเงิน</th><th>สถานะ</th><th></th></tr></thead><tbody>${L.length?L.map(row).join(''):'<tr><td colspan="8" class="empty">ยังไม่มีใบเบิกค่าคอม / อินเซนทีฟของโครงการนี้</td></tr>'}</tbody></table></div>
+  <div class="row" style="margin-top:8px"><button type="button" class="btn sm pri" data-a="kcNewPj">+ เบิกค่าคอม / อินเซนทีฟของโครงการนี้</button></div></section>`}
+{const f=VIEWS.cost;VIEWS.cost=function(){if(S.sub.cost!=='com'||!P)return f.apply(this,arguments);
+  const {html}=subTabs('cost',[['sum','สรุปงบประมาณ'],['plan','แผนงวดเงิน'],['bill','เบิกงวด'],['sub','ผู้รับเหมาช่วง'],['exp','ค่าใช้จ่ายอื่น']]);return html+kcPjPage()}}
+const kcGoHr=id=>{S.sel.com=id;S.mode='co';S.ctab='hr';S.sub.hr='com';render();window.scrollTo(0,0);setTimeout(()=>{const d=document.querySelector('.kc-doc');if(d)d.scrollIntoView({block:'start'})},40)};
+ACT.kcOpen=b=>kcGoHr(b.dataset.id);
+ACT.kcNewPj=()=>{if(!P)return;kcEnsure();const L=CO().com,e=Object.assign(NEW.com(L),{id:uid(),proj:P.id});
+  const Q=(CO().quotes||[]).find(q=>q.pj===P.id&&q.status==='won');if(Q){e.q=Q.id;try{e.base=Math.round(qCalc(Q).net*100)/100}catch(x){}}
+  L.push(e);save();kcGoHr(e.id)};
