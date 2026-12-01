@@ -7,7 +7,9 @@ const kciOn=e=>!!e&&e.payee==='ext'&&Array.isArray(e.inst)&&e.inst.length>0;
 // tax withheld on instalment i
 function kciW(e,i){const r=n(e.whtp);if(!(r>0))return 0;const L=e.inst,x=L[i];if(!x)return 0;
   if(e.whtMode==='last')return i===L.length-1?Math.round((e.__tot!=null?e.__tot:kcCalc(e).amt)*r)/100:0;return Math.round(n(x.amt)*r)/100}
-const kciCanPay=e=>['ok','paid'].includes(e.status)&&(!me()||canAcc());
+/* 4.99.122 (user: "อยากให้เลือกได้แบบนี้"): whoever may edit the request can also set จ่ายแล้ว/ยังไม่จ่าย on its
+   instalments while it is still a draft (and a slip marks the instalment paid there too) */
+const kciCanPay=e=>['ok','paid'].includes(e.status)&&(!me()||canAcc())||kcEdit(e);
 function kciPanel(e){const ed=kcEdit(e),b=`co.com.${e.id}`,c=kcCalc(e),L=e.inst||[],tot=sum(L,x=>n(x.amt)),diff=Math.round((c.amt-tot)*100)/100,pay=kciCanPay(e);
   const head=`<div class="tv-pnh"><span class="tv-ic">🗓</span><b>แบ่งจ่ายเป็นงวด</b><small class="tv-fx" style="margin-left:auto">${L.length?`${L.filter(x=>x.st==='paid').length}/${L.length} งวดจ่ายแล้ว`:'จ่ายครั้งเดียว ถ้าจะแบ่งจ่ายกด + เพิ่มงวด'}</small></div>`;
   const mode=n(e.whtp)>0?`<div class="row kci-m"><b>หัก ณ ที่จ่าย ${fmtq(e.whtp)}%</b>${[['each','หักทุกงวดที่จ่าย'],['last','หักครั้งเดียวที่งวดสุดท้าย']].map(([v,l])=>`<label><input type="radio" name="kciM-${e.id}" data-p="${b}.whtMode" value="${v}"${(e.whtMode||'each')===v?' checked':''}${ed?'':' disabled'}> ${l}</label>`).join('')}</div>`:'';
@@ -44,7 +46,7 @@ HOOK.push(p=>{const m=/^co\.com\.([^.]+)\.inst\.([^.]+)\.st$/.exec(p);if(!m)retu
 {const f=kcSync;kcSync=function(){f.apply(this,arguments);const L=(DB.co.com||[]).filter(e=>e.proj&&kciOn(e));if(!L.length)return;
   Object.values(DB.projects).forEach(p=>{if(!p.costs)return;const ids=new Set(L.filter(e=>e.proj===p.id).map(e=>e.id));
     const keep=p.costs.filter(c=>!(c.com&&ids.has(c.com))),add=[];
-    L.filter(e=>e.proj===p.id&&['ok','paid'].includes(e.status)).forEach(e=>e.inst.forEach((x,i)=>{if(x.st!=='paid')return;
+    L.filter(e=>e.proj===p.id&&e.status!=='no').forEach(e=>e.inst.forEach((x,i)=>{if(x.st!=='paid')return;
       add.push({id:`kc-${e.id}-${x.id}`,com:e.id,inst:x.id,date:x.paidAt||e.date,g:'',desc:`${kcKind(e)} ${kcName(e)} งวดที่ ${i+1}/${e.inst.length}`.trim(),who:kcName(e),amt:n(x.amt),ref:e.no,vat:false,whtp:0,tax:e.idno||'',ent:e.ent||'ind'})}));
     const old=p.costs.filter(c=>c.com&&ids.has(c.com)),same=old.length===add.length&&old.every((c,i)=>c.id===add[i].id&&c.amt===add[i].amt&&c.date===add[i].date);
     if(!same)p.costs=[...keep,...add]})}}
