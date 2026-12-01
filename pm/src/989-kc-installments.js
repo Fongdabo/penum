@@ -15,7 +15,7 @@ function kciPanel(e){const ed=kcEdit(e),b=`co.com.${e.id}`,c=kcCalc(e),L=e.inst|
   const rows=L.map((x,i)=>{const w=kciW(e,i),ok=x.st==='paid';
     return `<tr><td>งวดที่ ${i+1}</td><td class="r">${ed?`<input class="r" inputmode="decimal" data-t="num" data-p="${b}.inst.${x.id}.amt" value="${x.amt===''||x.amt==null?'':esc(x.amt)}" aria-label="ยอดงวดที่ ${i+1}">`:fmt(n(x.amt),2)}</td>
       <td class="r">${w?fmt(w,2):'–'}</td><td class="r"><b>${fmt(n(x.amt)-w,2)}</b></td>
-      <td>${pay?`<select class="sps ${ok?'ok':'wait'}" data-p="${b}.inst.${x.id}.st" aria-label="สถานะงวดที่ ${i+1}"><option value="wait"${ok?'':' selected'}>ยังไม่จ่าย</option><option value="paid"${ok?' selected':''}>จ่ายแล้ว</option></select>`:`<span class="pill ${ok?'ok':''}">${ok?'จ่ายแล้ว':'ยังไม่จ่าย'}</span>`}${ok&&x.paidAt?`<small class="muted" style="display:block">${thD(x.paidAt)}</small>`:''}${typeof slipCell==='function'&&(pay||ed||x.slip)?`<div style="margin-top:4px">${slipCell({id:`${e.id}~${x.id}`,slip:x.slip},'kci')}</div>`:''}</td>
+      <td>${pay?`<select class="sps ${ok?'ok':'wait'}" data-p="${b}.inst.${x.id}.st" aria-label="สถานะงวดที่ ${i+1}"><option value="wait"${ok?'':' selected'}>ยังไม่จ่าย</option><option value="paid"${ok?' selected':''}>จ่ายแล้ว</option></select>`:`<span class="pill ${ok?'ok':''}">${ok?'จ่ายแล้ว':'ยังไม่จ่าย'}</span>${!ok&&x.slip?`<small class="muted kci-wt">มีสลิปแล้ว · เป็นจ่ายแล้วเองเมื่อใบนี้อนุมัติครบ</small>`:''}`}${ok&&x.paidAt?`<small class="muted" style="display:block">${thD(x.paidAt)}</small>`:''}${typeof slipCell==='function'&&(pay||ed||x.slip)?`<div style="margin-top:4px">${slipCell({id:`${e.id}~${x.id}`,slip:x.slip},'kci')}</div>`:''}</td>
       <td style="white-space:nowrap"><button type="button" class="btn sm" data-a="print" data-k="comi" data-id="${e.id}~${x.id}" title="พิมพ์ใบเบิกเฉพาะงวดที่ ${i+1}" aria-label="พิมพ์ใบเบิกงวดที่ ${i+1}">🖨</button>${ed?` <button type="button" class="btn sm ghost" data-a="kciDel" data-id="${e.id}" data-k="${x.id}" aria-label="ลบงวดที่ ${i+1}">✕</button>`:''}</td></tr>`}).join('');
   return `<div class="tv-pn kci" style="margin-top:12px">${head}${mode}<div class="tw"><table><thead><tr><th>งวด</th><th class="r">ยอดงวด</th><th class="r">หัก ณ ที่จ่าย</th><th class="r">จ่ายสุทธิ</th><th>สถานะ</th><th></th></tr></thead><tbody>${rows}</tbody>
     <tfoot><tr><th>รวม</th><th class="r">${fmt(tot,2)}</th><th class="r">${fmt(sum(L,(x,i)=>kciW(e,L.indexOf(x))),2)}</th><th class="r">${fmt(tot-sum(L,x=>kciW(e,L.indexOf(x))),2)}</th><th colspan="2"></th></tr>${(()=>{const pd=sum(L.filter(x=>x.st==='paid'),x=>n(x.amt));return `<tr class="kci-pl"><th>จ่ายแล้ว</th><th class="r">${fmt(pd,2)}</th><th colspan="2" class="r">คงเหลือ</th><th class="r" colspan="2" style="text-align:left"><b>${fmt(c.amt-pd,2)}</b> บาท</th></tr>`})()}</tfoot></table></div>
@@ -36,6 +36,10 @@ HOOK.push(p=>{const m=/^co\.com\.([^.]+)\.inst\.([^.]+)\.st$/.exec(p);if(!m)retu
   else if(!all&&e.status==='paid'){e.status='ok';delete e.paidAt}});
 // accounting's "บันทึกจ่ายเงิน" on a split request pays the instalments still open
 {const f=kcAdvance;kcAdvance=function(e){if(kciOn(e)&&e.status==='ok'){const t=today();e.inst.forEach(x=>{if(x.st!=='paid'){x.st='paid';x.paidAt=t}})}return f.apply(this,arguments)}}
+/* 4.99.121 (user: "แนบสลิป ทำไมยังขึ้นยังไม่จ่าย"): a slip attached while the request waits for approval marks its
+   instalment paid as soon as the request is approved (ACC step), dated that day */
+{const f=kcAdvance;kcAdvance=function(e){const r=f.apply(this,arguments);if(kciOn(e)&&e.status==='ok'){const t=today();
+  e.inst.forEach(x=>{if(x.slip&&x.st!=='paid'){x.st='paid';x.paidAt=t;HOOK.forEach(h=>h(`co.com.${e.id}.inst.${x.id}.st`,'paid'))}})}return r}}
 // project costs: one row per paid instalment instead of one per paid request
 {const f=kcSync;kcSync=function(){f.apply(this,arguments);const L=(DB.co.com||[]).filter(e=>e.proj&&kciOn(e));if(!L.length)return;
   Object.values(DB.projects).forEach(p=>{if(!p.costs)return;const ids=new Set(L.filter(e=>e.proj===p.id).map(e=>e.id));
@@ -60,7 +64,7 @@ HOOK.push(p=>{const m=/^co\.com\.([^.]+)\.inst\.([^.]+)\.st$/.exec(p);if(!m)retu
   return h.replace('<div class="kcp-sg">',`<b style="display:block;margin-top:8px">แบ่งจ่าย ${L.length} งวด</b>${t}<div class="kcp-sg">`)}}
 document.head.insertAdjacentHTML('beforeend',`<style>
 .kci .tw table input{max-width:130px}.kci-m{gap:14px;margin:0 0 8px;flex-wrap:wrap}.kci-m label{display:flex;gap:6px;align-items:center;white-space:nowrap}.kci-m input[type=radio]{width:16px!important;height:16px!important;min-width:0;margin:0;padding:0;flex:none}
-.kci-warn{margin:6px 0 0;color:var(--warn-c,#c98a00);font-size:13px}
+.kci-wt{display:block;font-size:12px;margin-top:3px;max-width:180px;white-space:normal}.kci-warn{margin:6px 0 0;color:var(--warn-c,#c98a00);font-size:13px}
 </style>`);
 /* 4.99.115 (user: "กรณีใส่จำนวนเงินให้ % ขึ้นออโต้ ถ้าใส่ % เงินก็ขึ้นออโต้เหมือนกัน"): อัตรา % and จำนวนเงิน fill each other from ยอดฐาน */
 HOOK.push(p=>{const m=/^co\.com\.([^.]+)\.(pct|amt|base|q)$/.exec(p);if(!m)return;const e=(CO().com||[]).find(x=>x.id===m[1]);if(!e)return;
