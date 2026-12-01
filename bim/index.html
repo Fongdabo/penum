@@ -1980,6 +1980,7 @@ function regions(P,levelId,ph,ds){          /* ph: the walls that stand when tha
   for(const w of P.els)if(w.cat==='wall'){if(!there(w)||w.rbd239===0)continue;const z=zRange(P,w);          /* V1.239: a wall that is not room bounding does not count */
     if(!(z[0]<cut&&z[1]>=cut))continue;const L=Math.hypot(w.x2-w.x1,w.y2-w.y1);if(L>1)segs.push({x1:w.x1,y1:w.y1,x2:w.x2,y2:w.y2,L,...(H=>({h:Math.max(H[0],H[1]),hl:H[0],hr:H[1]}))(racH243(P,w)),xt:w.stk&&w.stk.x>0?+w.stk.x:0})}          /* Area and Volume Computations: the area of a room measured at the wall finish, or at the wall centre */
     else if(w.cat==='rsep'&&w.level===levelId&&there(w)){const L=Math.hypot(w.x2-w.x1,w.y2-w.y1);if(L>1)segs.push({x1:w.x1,y1:w.y1,x2:w.x2,y2:w.y2,L,h:0})}          // a room separation line bounds rooms as a wall with no thickness would
+  if(typeof rb921Segs==='function')for(const s of rb921Segs(P,levelId,cut))segs.push(s);          /* V1.921: the walls of room bounding links */
   const nodes=[],node=(x,y)=>{for(let i=0;i<nodes.length;i++)if(Math.abs(nodes[i][0]-x)<3&&Math.abs(nodes[i][1]-y)<3)return i;nodes.push([x,y]);return nodes.length-1};
   const pts=segs.map(w=>[[0,w.x1,w.y1],[1,w.x2,w.y2]]),cl=t=>Math.max(0,Math.min(1,t));
   for(let i=0;i<segs.length;i++)for(let j=i+1;j<segs.length;j++){
@@ -14650,7 +14651,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=930,V1_NAME='V1.920';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=931,V1_NAME='V1.921';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -71280,6 +71281,40 @@ XC.push(()=>{for(const v of P.views||[]){if(!v||v.ltg920===undefined)continue;co
   if(v.kind==='plan'&&Array.isArray(v.ltg920))for(const x of v.ltg920){if(!x||typeof x.g!=='string'||!x.g||x.g.length>64)continue;const e=(P.els||[]).find(q=>q&&q.id===+x.l);if(!e||e.cat!=='link')continue;
     const B=CADB.get(e.key);if(B&&Array.isArray(B.pr)&&!B.pr.some(p=>p[2]===x.g))continue;const k=e.id+'|'+x.g;if(seen.has(k))continue;seen.add(k);L.push({l:e.id,g:x.g})}
   if(L.length)v.ltg920=L.slice(0,2000);else delete v.ltg920}});
+/* ===== 921 Room Bounding of linked models (Revit: the Room Bounding parameter of a link: the walls of a linked model bound the rooms of the host) =====
+   A linked IFC model has Room Bounding in its Properties.  Ticked, its walls (IfcWall, IfcWallStandardCase, IfcWallElementedCase, IfcCurtainWall) that
+   the cut of a level passes through bound that level's rooms as the project's own walls do: a room placed inside the linked building takes the outline of
+   its rooms, with area, perimeter and volume, and Place Rooms Automatically finds them.  A wall's line is read from its box in the IFC model: the middle of a
+   thin box along its length; a slanted wall (a box that is not thin) from the points of the walls' mesh in that box.  The room is measured at the wall's
+   face, or at its middle when Area and Volume Computations say so (centre or core centre).
+   Saved: e.rb921=1 on IFC links; cleaned. */
+Object.assign(STR,{p_rb921:['ขอบเขตห้อง (Room Bounding)','Room Bounding']});
+const RB921C=['IfcWall','IfcWallStandardCase','IfcWallElementedCase','IfcCurtainWall'];
+const RB921G=new WeakMap();
+/* the wall lines of a link in its own coordinates: [{a:[u,v], b:[u,v], t, z0, z1}] */
+function rb921Lines(B){let r=RB921G.get(B);if(r)return r;r=[];const PR0=lpPr(B);if(!PR0){RB921G.set(B,r);return r}
+  const ks=new Set();B.L.forEach((l,i)=>{if(l&&RB921C.includes(l.n))ks.add(i)});let G=null;
+  for(const p of PR0){if(!ks.has(p[0]))continue;const x0=p[4],y0=p[5],x1=p[7],y1=p[8],dx=x1-x0,dy=y1-y0,lo=Math.min(dx,dy),hi=Math.max(dx,dy);if(!(hi>1))continue;
+    if(lo<=600||hi>=lo*6){if(dx>=dy){const y=(y0+y1)/2;r.push({a:[x0,y],b:[x1,y],t:lo,z0:p[6],z1:p[9]})}else{const x=(x0+x1)/2;r.push({a:[x,y0],b:[x,y1],t:lo,z0:p[6],z1:p[9]})}continue}
+    /* slanted: the points of the walls' meshes inside this box, their main direction, and how far they reach along it and across */
+    if(!G){G=[];try{G=ifcGeoOf(B).filter(m=>ks.has(m.k))}catch(x){G=[]}}
+    const Q=[];for(const m of G){const A=m.P||m.p;if(!A)continue;const s=m.P?1:0.1;for(let i=0;i+2<A.length;i+=3){const x=A[i]*s,y=A[i+1]*s;if(x>=x0-1&&x<=x1+1&&y>=y0-1&&y<=y1+1)Q.push([x,y])}}
+    if(Q.length<4)continue;let cx=0,cy=0;for(const q of Q){cx+=q[0];cy+=q[1]}cx/=Q.length;cy/=Q.length;let sxx=0,syy=0,sxy=0;for(const q of Q){const u=q[0]-cx,v=q[1]-cy;sxx+=u*u;syy+=v*v;sxy+=u*v}
+    const an=0.5*Math.atan2(2*sxy,sxx-syy),ux=Math.cos(an),uy=Math.sin(an);let s0=Infinity,s1=-Infinity,w0=Infinity,w1=-Infinity;
+    for(const q of Q){const u=q[0]-cx,v=q[1]-cy,s=u*ux+v*uy,w=-u*uy+v*ux;s0=Math.min(s0,s);s1=Math.max(s1,s);w0=Math.min(w0,w);w1=Math.max(w1,w)}
+    const t=Math.min(w1-w0,1000),wm=(w0+w1)/2,mx=cx-uy*wm,my=cy+ux*wm;if(!(s1-s0>1))continue;
+    r.push({a:[mx+ux*s0,my+uy*s0],b:[mx+ux*s1,my+uy*s1],t,z0:p[6],z1:p[9]})}
+  RB921G.set(B,r);return r}
+const rb921On=e=>!!e&&e.cat==='link'&&e.rb921===1&&!e.unl&&e.vw==null;
+/* the segments regions() adds for the room bounding links, at the height of the cut of a level */
+function rb921Segs(P0,levelId,cut){const out=[];if(!P0||!Array.isArray(P0.els))return out;const m=P0.rac,inner=!(m==='center'||m==='corec');
+  for(const e of P0.els){if(!rb921On(e))continue;const B=ifcOf(e);if(!B||B.m3)continue;const k=e.sc>0?e.sc:1,z0=+e.z||0,F=linkF(e);
+    for(const L of rb921Lines(B)){const za=z0+L.z0*k,zb=z0+L.z1*k;if(!(za<cut&&zb>=cut))continue;const a=F.to(L.a[0],L.a[1]),b=F.to(L.b[0],L.b[1]),len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!(len>1))continue;
+      const h=inner?L.t*k/2:0;out.push({x1:a[0],y1:a[1],x2:b[0],y2:b[1],L:len,h,hl:h,hr:h,xt:L.t*k/2+5})}}
+  return out}
+XP.push((c,els)=>{if(c!=='link'||els.length!==1)return'';const e=els[0],B=ifcOf(e);if(!B||B.m3||e.vw!=null)return'';return PR.chk('rb921','p_rb921',e.rb921===1)});
+XF.push((c,o,key,raw)=>{if(c!=='link'||key!=='rb921')return false;const on=raw===true||raw===1||raw==='1'||raw==='true';if(on)o.rb921=1;else delete o.rb921;REGC.clear();return true});
+XC.push(()=>{for(const e of P.els||[]){if(!e||e.rb921===undefined)continue;if(e.cat==='link'&&e.rb921&&e.vw==null)e.rb921=1;else delete e.rb921}});
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -74461,6 +74496,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.918 · ตารางประตู หน้าต่าง เฟอร์นิเจอร์ และผนัง รวมชิ้นงานในลิงก์ IFC ได้ (Include elements in links) แบบ Revit
 - V1.919 · ตารางโครงสร้าง ปรับอากาศ ประปา/ดับเพลิง และไฟฟ้า รวมชิ้นงานในลิงก์ IFC ได้ด้วย แบบ Revit
 - V1.920 · ติดป้ายชิ้นงานในลิงก์ IFC ได้ (คลิกด้วยเครื่องมือป้าย หรือ ติดป้ายทั้งหมด รวมชิ้นงานจากไฟล์ที่ลิงก์) แบบ Revit
+- V1.921 · ผนังของลิงก์ IFC เป็นขอบเขตห้องได้ (ติ๊ก ขอบเขตห้อง ในคุณสมบัติของลิงก์) วางห้องในอาคารที่ลิงก์มาได้ แบบ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -75582,6 +75618,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.918 · Door, window, furniture and wall schedules can include the elements of linked IFC models (Include elements in links), as Revit
 - V1.919 · Structure, HVAC, Plumbing & Fire Protection and Electrical schedules can include the elements of linked IFC models too, as Revit
 - V1.920 · Tag elements of linked IFC models (the Tag tool, and Tag All Not Tagged › Include elements from linked files), as Revit
+- V1.921 · Room Bounding for linked IFC models: their walls bound the rooms of the project, so rooms can be placed in the linked building, as Revit
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -82483,6 +82520,10 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.921 test API: Room Bounding of linked models */
+window.PenumBIM.r921={lines:id=>{const e=IDX.get(id),B=ifcOf(e);return rb921Lines(B).map(L=>[L.a.map(Math.round),L.b.map(Math.round),Math.round(L.t)])},
+  segs:lid=>{const LV=lvl(P,lid);return rb921Segs(P,lid,(LV?LV.elev:0)+chCut244(LV)).length},
+  regs:lid=>{REGC.clear();return regions(P,lid).map(r=>[Math.round(r.area/1e4)/100,Math.round(r.cx),Math.round(r.cy)])}};
 /* V1.920 test API: tags of elements in links */
 window.PenumBIM.r920={tags:vid=>{const v=viewById(vid);return v&&v.ltg920?JSON.parse(JSON.stringify(v.ltg920)):null},lacking:(vid,c)=>lt920Lacking(viewById(vid),c||Object.keys(LT920C)).length,
   labels:vid=>lt920Of(viewById(vid)).map(x=>{const r=lt920Prod(x);return r?[r.B.L[r.p[0]].n,lt920Label(r.p)]:null}),
