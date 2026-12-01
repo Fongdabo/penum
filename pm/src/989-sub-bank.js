@@ -14,7 +14,7 @@ const SBK_F=[['bkf','สมุดบัญชี','📒'],['idf','บัตร�
 function sbkFileCell(s,c){c=c||'subs';return SBK_F.map(([f,t,ic])=>{const x=s[f];
   if(!x||!x.k)return `<button type="button" class="btn sm" data-a="sbkAdd" data-c="${c}" data-id="${s.id}" data-f="${f}" title="แนบรูปหรือ PDF ${t}">+ ${ic} ${t}</button>`;
   const pic=/^image\//.test(x.type||'');
-  return `<span class="sbk-f"><button type="button" class="sbk-v" data-a="sbkView" data-c="${c}" data-id="${s.id}" data-f="${f}" title="${esc(t)} · ${esc(x.name||'')} · แนบเมื่อ ${esc(thDL(x.date))}">${pic?`<img data-ph="${esc(x.k)}" alt="${esc(t)}">`:'<i>📄</i>'}<small>${ic} ${t}</small></button><button type="button" class="x" data-a="sbkDel" data-c="${c}" data-id="${s.id}" data-f="${f}" title="ลบไฟล์${t}" aria-label="ลบไฟล์${t}">✕</button></span>`}).join('')}
+  return `<span class="sbk-f"><button type="button" class="sbk-v" data-a="sbkView" data-c="${c}" data-id="${s.id}" data-f="${f}" title="${esc(t)} · ${esc(x.name||'')} · แนบเมื่อ ${esc(thDL(x.date))}">${pic?`<img data-ph="${esc(x.k)}" alt="${esc(t)}">`:'<i>📄</i>'}<small>${ic} ${t}</small></button><button type="button" class="sbk-r" data-a="sbkRead" data-c="${c}" data-id="${s.id}" data-f="${f}" title="อ่านข้อมูลจากไฟล์${esc(t)}มาเติมในช่อง" aria-label="อ่านข้อมูลจากไฟล์${esc(t)}">🔎</button><button type="button" class="x" data-a="sbkDel" data-c="${c}" data-id="${s.id}" data-f="${f}" title="ลบไฟล์${t}" aria-label="ลบไฟล์${t}">✕</button></span>`}).join('')}
 // bank picker bound to <p>.bank, with a typed name (<p>.bko) when it is 'OTHER'; also used by ใบเบิกค่าคอม (989-commission.js)
 function sbkBankSel(p,s){return `<select data-p="${p}.bank" aria-label="ธนาคาร">${SBK_OPTS().map(([k,l])=>`<option value="${esc(k)}"${k===(s.bank||'')?' selected':''}>${esc(l)}</option>`).join('')}</select>${s.bank==='OTHER'?`<input data-p="${p}.bko" value="${esc(s.bko||'')}" placeholder="ชื่อธนาคาร" aria-label="ชื่อธนาคาร" style="margin-top:4px">`:''}`}
 function sbkBankCell(s){return `<td style="min-width:150px">${sbkBankSel(`subs.${s.id}`,s)}</td>`}
@@ -23,6 +23,8 @@ const SBK_COLS=[{k:'bank',h:'ธนาคาร',t:'calc',raw:1,f:sbkBankCell,tv
 // a 'raw' calc column draws its own <td> (the bank select needs data-p, which plain calc cells do not get)
 {const f=cell;cell=function(base,r,c){return c.raw&&c.t==='calc'?c.f(r):f.call(this,base,r,c)}}
 {const f=gtable;gtable=function(base,rows,cols,o){
+  // 4.99.99 a project whose BOQ has one work category: subcontractors without one take it (user: "ต้องเลือกเองด้วยหรอ")
+  if(base==='subs'&&Array.isArray(rows)&&typeof groupsInBoq==='function'){const G=groupsInBoq();if(G.length===1){let ch=0;rows.forEach(r=>{if(r&&!r.g){r.g=G[0];ch=1}});if(ch)setTimeout(save,0)}}
   if(base==='subs'&&Array.isArray(cols)&&!cols.some(c=>c.k==='bno')){
     cols=cols.map(c=>c.k==='tax'?Object.assign({},c,{h:'เลขผู้เสียภาษี / เลขบัตรประชาชน',w:150}):c);
     const i=cols.findIndex(c=>c.k==='addr');cols=i<0?[...cols,...SBK_COLS]:[...cols.slice(0,i+1),...SBK_COLS,...cols.slice(i+1)];
@@ -40,7 +42,9 @@ ACT.sbkAdd=b=>{const s=sbkRowB(b),fld=b.dataset.f,t=(SBK_F.find(x=>x[0]===fld)||
     const old=s[fld];s[fld]={k,name:file.name,type:pdf?'application/pdf':'image/jpeg',date:today()};
     if(old&&old.k&&old.k!==k&&!((DB.co&&DB.co.com)||[]).some(x=>x!==s&&x[fld]&&x[fld].k===old.k))IDB.del(old.k).catch(()=>{});
     try{if(typeof folderOn==='function'&&folderOn())fWrite(await fSub('photos'),k+'.txt',v).catch(()=>{})}catch(e){}
-    save();render();toast(`แนบ${t}ของ ${s.name||'ผู้รับเงิน'} แล้ว`)};
+    save();render();toast(`แนบ${t}ของ ${s.name||'ผู้รับเงิน'} แล้ว`);
+    // 4.99.99: read the bank account / ID card details out of it (989-sub-read.js)
+    if(typeof sbkRead==='function')sbkRead(b.dataset.c||'subs',s.id,fld)};
   fi.click()};
 ACT.sbkView=async b=>{const s=sbkRowB(b),x=s&&s[b.dataset.f];if(!x||!x.k)return;const w=window.open('','_blank');const v=await phSrc(x.k);
   if(!v){if(w)w.close();toast('ไม่พบไฟล์ในเครื่องนี้ เปิดจากเครื่องที่แนบไฟล์ หรือแนบใหม่อีกครั้ง');return}
@@ -56,5 +60,6 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .sbk-v img{width:54px;height:36px;object-fit:cover;border-radius:4px;display:block}
 .sbk-v i{font-style:normal;font-size:22px;line-height:36px;height:36px}
 .sbk-v small{font-size:10.5px;white-space:nowrap}
+.sbk-f .sbk-r{position:absolute;bottom:-7px;right:-7px;width:20px;height:20px;padding:0;font-size:11px;line-height:18px;border-radius:50%;border:1px solid var(--line,#ccd);background:var(--card,#fff);cursor:pointer}
 .sbk-f .x{position:absolute;top:-7px;right:-7px;width:18px;height:18px;line-height:16px;padding:0;font-size:10px;border-radius:50%}
 </style>`);
