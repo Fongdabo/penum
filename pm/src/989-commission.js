@@ -118,7 +118,7 @@ function kcEditor(e){const ed=kcEdit(e),base=`co.com.${e.id}`,c=kcCalc(e),st=kcS
   const names=[...new Set(CO().com.filter(x=>x.payee==='ext'&&x.name).map(x=>String(x.name).trim()))];
   return `<section class="card tv-doc kc-doc">
   <header class="tv-hd"><div><small>ใบเบิก${esc(kcKind(e))}</small><h2>${esc(e.no)} ${pl5(st[0],st[1])}</h2><p>${esc(kcName(e)||'ยังไม่ระบุผู้รับเงิน')}${kcPj(e)?' · '+esc(kcPj(e)):''}</p></div>
-    <div class="tv-big"><small>${ext&&c.w?'จ่ายสุทธิ':'ยอดเบิก'}</small><b>${fmt(ext?c.net:c.amt,2)}</b><span>บาท</span></div><button type="button" class="tv-cl" data-a="sel" data-k="com" data-id="" title="ปิด" aria-label="ปิดใบนี้">✕</button></header>
+    <div class="tv-big"><small>${ext&&c.w?'จ่ายสุทธิ':'ยอดเบิก'}</small><b>${fmt(ext?c.net:c.amt,2)}</b><span>บาท</span></div>${ed?`<button type="button" class="tv-cl tv-del" data-a="kcDel" data-id="${e.id}" title="ลบใบนี้" aria-label="ลบใบนี้">🗑</button>`:''}<button type="button" class="tv-cl" data-a="sel" data-k="com" data-id="" title="ปิด" aria-label="ปิดใบนี้">✕</button></header>
   ${kcSteps(e)}
   ${e.status==='no'&&e.why?`<p class="tv-warn">❌ ไม่อนุมัติ: ${esc(e.why)} · แก้แล้วกดส่งขออนุมัติใหม่ได้</p>`:''}
   <div class="tv-g2 tv-top">
