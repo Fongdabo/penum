@@ -62,7 +62,7 @@ async function sbkRead(c,id,fld){const s=sbrRow(c,id),x=s&&s[fld];if(!x||!x.k||S
     const good=idc?(q=>/ประจำตัวประชาชน|Identification|ชื่อตัว|\d{13}|\d \d{4} \d{5} \d{2} \d/.test(q)):bkrHasBank,digits=idc?'0123456789 ':'0123456789-—';
     const r=pdf?await sbrPdf(blob,good,digits):await sbrOcr(blob,good,digits);
     let o;if(idc)o=sbrIdParse(r.t,r.dig);else{const p=bkrParse(r.t,r.dig);o={bank:p.bank||'',bno:(p.no||'').replace(/\D/g,''),bnm:p.name||''}}
-    SBR.img={};SBR.sim=null;SBR.idWarn=0;if(r.c&&typeof sbrRefine==='function')try{await sbrRefine(r,o,idc)}catch(e){console.error(e)}
+    SBR.img={};SBR.sim=null;SBR.idWarn=0;SBR.bnoWarn=0;if(r.c&&typeof sbrRefine==='function')try{await sbrRefine(r,o,idc)}catch(e){console.error(e)}
     SBR.res=Object.fromEntries(Object.entries(o).filter(([,v])=>v));SBR.raw=r.t;SBR.st='ok'}
   catch(e){console.error(e);SBR.st='err';SBR.msg=e&&e.message||'อ่านไฟล์นี้ไม่ได้'}
   sbrDlg(t)}
