@@ -1,7 +1,8 @@
 /* ---------- 4.99.102 ใบสำคัญจ่ายผู้รับเหมาช่วง (user, 2026-12-01: "หน้าปริ้นไม่มี") ----------
    Each row of การจ่ายเงินผู้รับเหมาช่วง (P.spay) gets 🖨: an A4 payment voucher numbered PV- (x.pvNo, given on the first print) with the
    project, the subcontractor (ID card / tax number, address, bank account from 989-sub-bank.js), the contract, paid before this one,
-   this payment, VAT, withholding and net in words, a receipt line for an individual (no tax invoice of their own) and four signatures. */
+   this payment, VAT, withholding and net in words, a receipt line for an individual (no tax invoice of their own) and four signatures.
+   4.99.104: โครงการ and งาน on rows of their own (pjJob, 967), as on the letters (user: "งานแยกแถวจากโครงการได้ไหม"). */
 PFX.push(['PV-','ใบสำคัญจ่ายผู้รับเหมาช่วง']);
 {const f=gtable;gtable=function(base,rows,cols,o){if(base==='spay'){o=Object.assign({},o||{});const ex=o.extra;
     o.extra=r=>`${ex?ex(r):''}<button type="button" class="btn sm" data-a="print" data-k="spv" data-id="${r.id}" title="พิมพ์ใบสำคัญจ่าย" aria-label="พิมพ์ใบสำคัญจ่าย">🖨</button>`}
@@ -22,7 +23,7 @@ PRINT.spv=id=>{const x=P&&(P.spay||[]).find(y=>y.id===id);if(!x)return '';const 
   <div class="spv-lh">${C.logo?`<img src="${C.logo}" alt="">`:''}<div><b>${esc(I.company||C.name||'')}</b><br>${esc(C.addr||'')}${C.tax?`<br>เลขประจำตัวผู้เสียภาษี ${esc(C.tax)}`:''}</div></div>
   <h1>ใบสำคัญจ่าย</h1><div class="spv-no"><span>ค่าจ้างผู้รับเหมาช่วง${ind?' (บุคคลธรรมดา)':''}</span><span>เลขที่ <b>${esc(x.pvNo)}</b> · วันที่ ${thDL(x.date)}</span></div>
   <table><tbody>${r('จ่ายให้',esc(s.name))}${r(ind?'เลขบัตรประชาชน':'เลขประจำตัวผู้เสียภาษี',esc(s.tax))}${r('ที่อยู่',esc(s.addr))}${s.phone?r('โทร',esc(s.phone)):''}${r('โอนเข้าบัญชี',esc(bk))}</tbody></table>
-  <table><tbody>${r('โครงการ',esc(P.name))}${I.client?r('ผู้ว่าจ้าง',esc(I.client)):''}${r('ขอบเขตงาน',esc(s.scope))}${r('งวด / รายละเอียด',esc(x.desc))}
+  <table><tbody>${(J=>J.pj?r('โครงการ',esc(J.pj))+r('งาน',esc(J.job)):r('โครงการ',esc(J.job)))(typeof pjJob==='function'?pjJob(P):{pj:'',job:P.name})}${I.client?r('ผู้ว่าจ้าง',esc(I.client)):''}${r('ขอบเขตงาน',esc(s.scope))}${r('งวด / รายละเอียด',esc(x.desc))}
     ${n(s.value)?r('มูลค่าสัญญา',m(n(s.value)),'r')+r('จ่ายแล้วก่อนหน้านี้',m(before),'r')+r('คงเหลือหลังจ่ายงวดนี้',m(n(s.value)-before-n(x.amt)),'r'):''}</tbody></table>
   <table><tbody>${r('ค่าจ้างงวดนี้ (ก่อน VAT)',m(c.a),'r')}${c.v?r('ภาษีมูลค่าเพิ่ม 7%',m(c.v),'r'):''}${c.w?r(`หัก ณ ที่จ่าย ${fmtq(x.whtp)}% (${ind?'ภ.ง.ด.3':'ภ.ง.ด.53'})`,'-'+m(c.w),'r'):''}
     <tr class="t"><th>จ่ายสุทธิ</th><td class="r">${m(c.net)}</td></tr><tr><th>ตัวอักษร</th><td class="r">(${esc(bahtText(c.net))})</td></tr>${x.taxNo?r('เลขที่ใบกำกับภาษี',esc(x.taxNo)):''}</tbody></table>

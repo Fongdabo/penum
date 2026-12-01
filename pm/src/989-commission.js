@@ -169,7 +169,7 @@ PRINT.com=id=>{const C=CO(),e=(C.com||[]).find(x=>x.id===id);if(!e)return '';con
   <h1>ใบเบิก${esc(kcKind(e))}</h1><div class="kcp-no"><span>${ext?'จ่ายบุคคลภายนอก':'จ่ายพนักงาน (รวมกับเงินเดือน)'}</span><span>เลขที่ <b>${esc(e.no)}</b> · วันที่ ${thDL(e.date)}</span></div>
   <table><tbody>${r('ผู้รับเงิน',esc(nm))}${ext?r('เลขบัตรประชาชน / เลขผู้เสียภาษี',esc(e.idno))+r('ที่อยู่',esc(e.addr))+(e.phone?r('โทร',esc(e.phone)):''):r('ตำแหน่ง / แผนก',esc([s.role,tvDept(s)].filter(Boolean).join(' · ')))+r('รหัสพนักงาน',esc(s.code))}
     ${r('โอนเข้าบัญชี',esc(bk))}${r('ผู้ขอเบิก',esc(stf(e.req).name))}</tbody></table>
-  <table><tbody>${r('ใบเสนอราคา',Q?esc(`${Q.no} ${Q.title||Q.cust||''}`):'')}${r('โครงการ',pj?esc(pj.name):'')}${r('รายละเอียด / เงื่อนไข',esc(e.ref))}${e.note?r('หมายเหตุ',esc(e.note)):''}</tbody></table>
+  <table><tbody>${r('ใบเสนอราคา',Q?esc(`${Q.no} ${Q.title||Q.cust||''}`):'')}${pj&&typeof pjJob==='function'?(J=>J.pj?r('โครงการ',esc(J.pj))+r('งาน',esc(J.job)):r('โครงการ',esc(J.job)))(pjJob(pj)):r('โครงการ',pj?esc(pj.name):'')}${r('รายละเอียด / เงื่อนไข',esc(e.ref))}${e.note?r('หมายเหตุ',esc(e.note)):''}</tbody></table>
   <table><tbody>${n(e.pct)>0?`<tr><th>ยอดฐาน (ก่อน VAT)</th><td class="r">${fmt(e.base,2)} บาท</td></tr><tr><th>อัตรา</th><td class="r">${fmtq(e.pct)}%</td></tr>`:''}
     <tr><th>${esc(kcKind(e))}</th><td class="r">${fmt(c.amt,2)} บาท</td></tr>
     ${ext?`<tr><th>หัก ณ ที่จ่าย ${fmtq(e.whtp)}% (${e.ent==='co'?'ภ.ง.ด.53':'ภ.ง.ด.3'})</th><td class="r">${fmt(c.w,2)} บาท</td></tr>`:`<tr><th>ภาษีหัก ณ ที่จ่าย</th><td class="r">คิดรวมในเงินเดือน (ภ.ง.ด.1)</td></tr>`}
