@@ -29,7 +29,7 @@ PRINT.spv=id=>{const x=P&&(P.spay||[]).find(y=>y.id===id);if(!x)return '';const 
     <tr class="t"><th>จ่ายสุทธิ</th><td class="r">${m(c.net)}</td></tr><tr><th>ตัวอักษร</th><td class="r">(${esc(bahtText(c.net))})</td></tr>${x.taxNo?r('เลขที่ใบกำกับภาษี',esc(x.taxNo)):''}</tbody></table>
   <div class="spv-rc">ข้าพเจ้า ${esc(s.name||'..............................')} ได้รับเงินจำนวน ${fmt(c.net,2)} บาท (${esc(bahtText(c.net))}) ไว้ถูกต้องแล้ว${[s.idf?'สำเนาบัตรประชาชน':'',s.bkf?'สำเนาสมุดบัญชี':''].filter(Boolean).length?' · แนบ'+[s.idf?'สำเนาบัตรประชาชน':'',s.bkf?'สำเนาสมุดบัญชี':''].filter(Boolean).join(' และ '):''}</div>
   <div class="spv-sg">${sg('ผู้จัดทำ')}${sg('ผู้ตรวจสอบ')}${sg('ผู้อนุมัติ')}${sg('ผู้รับเงิน')}</div></div>${spvAtt(`ใบสำคัญจ่าย ${x.pvNo}`,x.photos,s)}`};
-/* 4.99.104 (user: "อยากให้แนบรูปด้วยจะดีไหม"): each payment keeps its work photos (x.photos, IndexedDB 'ph-…', in photoKeys 280);
+/* 4.99.105 (user: "อยากให้แนบรูปด้วยจะดีไหม"): each payment keeps its work photos (x.photos, IndexedDB 'ph-…', in photoKeys 280);
    the voucher prints them, and the payee's ID card and bankbook copies when they are pictures, on a page after it. */
 function spvAtt(title,ph,s){const P2=(ph||[]).map(k=>`<figure><img data-ph="${esc(k)}" alt=""><figcaption>รูปผลงาน</figcaption></figure>`),
     D=[['idf','สำเนาบัตรประชาชน'],['bkf','สำเนาสมุดบัญชี']].filter(([f])=>s&&s[f]&&s[f].k&&/^image\//.test(s[f].type||'')).map(([f,l])=>`<figure><img data-ph="${esc(s[f].k)}" alt=""><figcaption>${l} · ${esc(s.name||'')}</figcaption></figure>`),
