@@ -97,8 +97,20 @@ async function sbrRefine(r,o,idc){const L=sbrnLines(r.blocks);if(!L.length)retur
       if(ni<0&&nm)ni=L.findIndex(l=>core(l.t).includes(core(nm).slice(0,4)));
       if(ni>=0){sbrSay('กำลังอ่านชื่อบัญชีซ้ำให้ละเอียด…');const bb=L[ni].b;SBR.img.bnm=pic(bb,true);
         const C=[{t:L[ni].t,cf:50},...await reads(bb,true)].map(x=>({...x,p:sbrnSplit(x.t.replace(/ชื่อบัญชี|Account\s*Name/ig,' '))})).filter(x=>x.p.length===2);
-        if(C.length){const V={};C.forEach(x=>{const k=x.p.join(' ');V[k]=(V[k]||0)+1});const best=Object.entries(V).sort((a,b)=>b[1]-a[1])[0][0],tt=(nm.match(/^(นางสาว|นาย|นาง|น\.ส\.)/)||[])[1]||'';
-          o.bnm=`${tt}${tt?' ':''}${best}`.trim()}}}}
+        // each part voted; the payee's name already on the form (often from the ID card) counts too
+        const row=SBR.ctx&&sbrRow(SBR.ctx.c,SBR.ctx.id),ref=row?sbrnSplit(String(row.name||'')):[],lv=(a,b)=>1-sbrnLev([...a],[...b])/Math.max(a.length,b.length,1);
+        if(C.length){const part=i=>{const V={};C.forEach(x=>{const k=x.p[i];V[k]=(V[k]||0)+1});return Object.entries(V).map(([k,v])=>[k,v/C.length+(ref[i]?2*lv(k,ref[i])+(k===ref[i]?1:0):0)]).sort((a,b)=>b[1]-a[1])[0][0]};
+          const best=part(0)+' '+part(1),tt=(nm.match(/^(นางสาว|นาย|นาง|น\.ส\.)/)||[])[1]||'';
+          o.bnm=`${tt}${tt?' ':''}${best}`.trim()}}
+      /* 4.99.128 (user: "เลขบัญชีด้วยนะ"): the account-number line too, read digits-only several ways and voted
+         (bank numbers have no check digit, so the picture is shown and a split vote is flagged) */
+      const dg=x=>x.replace(/\D/g,''),bn=dg(o.bno||'');let bi=bn.length>=6?L.findIndex(l=>dg(l.t).includes(bn.slice(0,6))||dg(l.t).includes(bn.slice(-6))):-1;
+      if(bi<0)bi=L.findIndex(l=>/เลขที่บัญชี|บัญชีเลขที่|Account\s*No|A\/C/i.test(l.t)&&dg(l.t).length>=6);
+      if(bi<0)bi=L.findIndex(l=>{const d=dg(l.t);return d.length>=10&&d.length<=14&&!/^0[2-9]\d{7,8}$/.test(d)});
+      if(bi>=0){sbrSay('กำลังอ่านเลขบัญชีซ้ำให้ละเอียด…');await w.reinitialize('eng');await w.setParameters({tessedit_char_whitelist:'0123456789-',tessedit_pageseg_mode:'7'});
+        const V={};let n=0;for(const x of await reads(L[bi].b,true)){const k=dg(bkrNo(x.t)||'');if(k.length>=10&&k.length<=12){V[k]=(V[k]||0)+1;n++}}
+        if(bn&&V[bn])V[bn]+=1;const top=Object.entries(V).sort((a,b)=>b[1]-a[1])[0];SBR.img.bno=pic(L[bi].b,true);
+        if(top){o.bno=top[0];if(top[1]<Math.max(2,n/2))SBR.bnoWarn=1}else if(bn)SBR.bnoWarn=1}}}
   finally{w.terminate().catch(()=>{})}}
 // the check dialog: under each box the cut-out picture, then the English name, then the ID / account-name comparison
 // (each note is put straight after the box, so they are added from the last to the first)
@@ -114,7 +126,8 @@ async function sbrRefine(r,o,idc){const L=sbrnLines(r.blocks);if(!L.length)retur
   if(R.en&&R.name){const ok=SBR.sim==null||SBR.sim>=0.8;
     add('name',`<small class="${ok?'muted':'sbrn-warn'}" style="display:block">ชื่อภาษาอังกฤษบนบัตร: <b>${esc([R.en.ttl&&R.en.ttl+'.',R.en.fn,R.en.ln].filter(Boolean).join(' '))}</b>${ok?'':' · ชื่อไทยที่อ่านได้ออกเสียงไม่ตรงกับชื่ออังกฤษ อาจอ่านผิด ตรวจกับรูปก่อน'}</small>`)}
   if(SBR.idWarn&&R.idno)add('idno',`<small class="sbrn-warn" style="display:block">อ่านเลขนี้ซ้ำแล้วได้ไม่ตรงกัน ตรวจกับรูปทีละหลัก</small>`);
-  ['name','bnm','idno'].forEach(k=>{if(I[k])add(k,`<div class="sbrn-pic"><img src="${I[k]}" alt="บรรทัดนี้ในรูป"><small class="muted">ในรูป: เทียบตัวสะกดกับช่องด้านบน</small></div>`)})}}
+  if(SBR.bnoWarn&&R.bno)add('bno',`<small class="sbrn-warn" style="display:block">อ่านเลขนี้ซ้ำแล้วได้ไม่ตรงกันทุกรอบ ตรวจกับรูปทีละหลัก</small>`);
+  ['name','bnm','idno','bno'].forEach(k=>{if(I[k])add(k,`<div class="sbrn-pic"><img src="${I[k]}" alt="บรรทัดนี้ในรูป"><small class="muted">ในรูป: ${/no$/.test(k)?"เทียบทีละหลักกับช่องด้านบน":"เทียบตัวสะกดกับช่องด้านบน"}</small></div>`)})}}
 ACT.sbrnUse=b=>{const e=document.querySelector(`#sbrForm [data-sr="${b.dataset.k}"]`);if(e){e.value=b.dataset.v;const cb=document.querySelector(`#sbrForm [data-sk="${b.dataset.k}"]`);if(cb)cb.checked=true}};
 document.head.insertAdjacentHTML('beforeend',`<style>
 .sbrn-pic{margin-top:4px}.sbrn-pic img{display:block;max-width:100%;max-height:70px;border:1px solid var(--line,#ccd);border-radius:6px;background:#fff}
