@@ -28,12 +28,12 @@ PRINT.spv=id=>{const x=P&&(P.spay||[]).find(y=>y.id===id);if(!x)return '';const 
   <table><tbody>${r('ค่าจ้างงวดนี้ (ก่อน VAT)',m(c.a),'r')}${c.v?r('ภาษีมูลค่าเพิ่ม 7%',m(c.v),'r'):''}${c.w?r(`หัก ณ ที่จ่าย ${fmtq(x.whtp)}% (${ind?'ภ.ง.ด.3':'ภ.ง.ด.53'})`,'-'+m(c.w),'r'):''}
     <tr class="t"><th>จ่ายสุทธิ</th><td class="r">${m(c.net)}</td></tr><tr><th>ตัวอักษร</th><td class="r">(${esc(bahtText(c.net))})</td></tr>${x.taxNo?r('เลขที่ใบกำกับภาษี',esc(x.taxNo)):''}</tbody></table>
   <div class="spv-rc">ข้าพเจ้า ${esc(s.name||'..............................')} ได้รับเงินจำนวน ${fmt(c.net,2)} บาท (${esc(bahtText(c.net))}) ไว้ถูกต้องแล้ว${[s.idf?'สำเนาบัตรประชาชน':'',s.bkf?'สำเนาสมุดบัญชี':''].filter(Boolean).length?' · แนบ'+[s.idf?'สำเนาบัตรประชาชน':'',s.bkf?'สำเนาสมุดบัญชี':''].filter(Boolean).join(' และ '):''}</div>
-  <div class="spv-sg">${sg('ผู้จัดทำ')}${sg('ผู้ตรวจสอบ')}${sg('ผู้อนุมัติ')}${sg('ผู้รับเงิน')}</div></div>${spvAtt(`ใบสำคัญจ่าย ${x.pvNo}`,x.photos,s)}`};
+  <div class="spv-sg">${sg('ผู้จัดทำ')}${sg('ผู้ตรวจสอบ')}${sg('ผู้อนุมัติ')}${sg('ผู้รับเงิน')}</div></div>${spvAtt(`ใบสำคัญจ่าย ${x.pvNo}`,x.photos,Object.assign({},s,{slip:x.slip}))}`};
 /* 4.99.105 (user: "อยากให้แนบรูปด้วยจะดีไหม"): each payment keeps its work photos (x.photos, IndexedDB 'ph-…', in photoKeys 280);
    the voucher prints them, and the payee's ID card and bankbook copies when they are pictures, on a page after it. */
 function spvAtt(title,ph,s){const P2=(ph||[]).map(k=>{const o=spvSiteOf(k);return `<figure><img data-ph="${esc(k)}" alt=""><figcaption>${o?esc([`รูปหน้างาน ${thD(o.d)}`,o.cap].filter(Boolean).join(' · ')):'รูปผลงาน'}</figcaption></figure>`}),
-    D=[['idf','สำเนาบัตรประชาชน'],['bkf','สำเนาสมุดบัญชี']].filter(([f])=>s&&s[f]&&s[f].k&&/^image\//.test(s[f].type||'')).map(([f,l])=>`<figure><img data-ph="${esc(s[f].k)}" alt=""><figcaption>${l} · ${esc(s.name||'')}</figcaption></figure>`),
-    pdf=[['idf','สำเนาบัตรประชาชน'],['bkf','สำเนาสมุดบัญชี']].filter(([f])=>s&&s[f]&&s[f].k&&!/^image\//.test(s[f].type||'')).map(([,l])=>l);
+    D=[['slip','หลักฐานการโอนเงิน'],['idf','สำเนาบัตรประชาชน'],['bkf','สำเนาสมุดบัญชี']].filter(([f])=>s&&s[f]&&s[f].k&&/^image\//.test(s[f].type||'')).map(([f,l])=>`<figure><img data-ph="${esc(s[f].k)}" alt=""><figcaption>${l} · ${esc(s.name||'')}</figcaption></figure>`),
+    pdf=[['slip','หลักฐานการโอนเงิน'],['idf','สำเนาบัตรประชาชน'],['bkf','สำเนาสมุดบัญชี']].filter(([f])=>s&&s[f]&&s[f].k&&!/^image\//.test(s[f].type||'')).map(([,l])=>l);
   if(!P2.length&&!D.length)return '';
   return `<style>#print .spv-at{page-break-before:always;break-before:page}#print .spv-at h2{font-size:16px;margin:0 0 8px}#print .spv-g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   #print .spv-g figure{margin:0;border:1px solid #bbb;border-radius:4px;padding:4px;page-break-inside:avoid;break-inside:avoid}#print .spv-g img{width:100%;height:62mm;object-fit:contain;display:block;background:#fafafa}
