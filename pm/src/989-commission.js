@@ -15,7 +15,14 @@ const KCENT=[['ind','บุคคลธรรมดา (ภ.ง.ด.3)'],['co','
 const KCST={draft:['','ร่าง ยังไม่ส่ง'],pend:['warn','รอหัวหน้าแผนก'],mgr:['warn','รอผู้จัดการ'],acc:['warn','รอบัญชีตรวจ'],ok:['warn','อนุมัติ รอจ่าย'],paid:['ok','จ่ายแล้ว'],no:['bad','ไม่อนุมัติ']};
 const kcKind=e=>(KCK.find(x=>x[0]===e.kind)||KCK[0])[1];
 const kcSt=e=>e.status==='ok'&&e.payee==='staff'?['warn','อนุมัติ รอรอบเงินเดือน']:KCST[e.status]||KCST.draft;
-function kcEnsure(){const C=DB.co;C.com=C.com||[]}
+function kcEnsure(){const C=DB.co;C.com=C.com||[];kcPrune(C.com,S.sel&&S.sel.com)}
+/* 4.99.107 (user: "ทำไม CM-003แล้ว"): opening a new request and leaving it blank kept it as a draft, so the next one took CM-003.
+   Blank drafts (nothing typed, no amount, no files) are dropped once you leave them, and a blank one still open takes the lowest free number. */
+function kcBlank(e){return e&&(e.status||'draft')==='draft'&&!(e.log||[]).length&&!String(e.name||'').trim()&&!String(e.note||'').trim()&&!e.bkf&&!e.idf&&!(n(e.amt)||n(e.base))}
+function kcPrune(L,keep){const me0=(typeof me==='function'&&me()||{}).id||'',t=today();let ch=0;
+  for(let i=L.length-1;i>=0;i--){const e=L[i];if(e.id!==keep&&kcBlank(e)&&(!e.req||e.req===me0||String(e.date||'')<t)){L.splice(i,1);ch=1}}
+  const k=keep&&L.find(e=>e.id===keep);if(k&&kcBlank(k)){const no=nextNo('CM-',L.filter(e=>e!==k));if(no!==k.no&&parseInt(String(no).replace(/\D+/g,''))<parseInt(String(k.no).replace(/\D+/g,''))){k.no=no;ch=1}}
+  if(ch&&typeof save==='function')setTimeout(save,0)}
 {const r=render;render=function(){if(typeof DB!=='undefined'&&DB&&DB.co){kcEnsure();kcSync()}return r.apply(this,arguments)}}
 PFX.push(['CM-','ใบเบิกค่าคอม / อินเซนทีฟ']);
 const kcQ=e=>e.q&&(CO().quotes||[]).find(q=>q.id===e.q);
@@ -30,7 +37,7 @@ const kcEdit=e=>{const u=me();return ['draft','no'].includes(e.status)&&(!u||u.i
 const kcCan=e=>{if(!e)return false;const st=e.status;return st==='pend'?headOk(e.req):st==='mgr'?isMgt():st==='acc'?canAcc():st==='ok'?e.payee==='ext'&&canAcc():false};
 const kcNext={pend:'mgr',mgr:'acc',acc:'ok',ok:'paid'};
 
-NEW.com=arr=>{const u=me()||{};return {no:nextNo('CM-',arr),date:today(),kind:'com',payee:'staff',req:u.id||'',staff:u.id||'',name:'',idno:'',addr:'',phone:'',ent:'ind',bank:'',bko:'',bno:'',bnm:'',
+NEW.com=arr=>{const u=me()||{};if(Array.isArray(arr))kcPrune(arr,'');return {no:nextNo('CM-',arr),date:today(),kind:'com',payee:'staff',req:u.id||'',staff:u.id||'',name:'',idno:'',addr:'',phone:'',ent:'ind',bank:'',bko:'',bno:'',bnm:'',
   proj:'',q:'',ref:'',base:'',pct:'',amt:'',whtp:3,note:'',status:'draft',log:[]}};
 // picking a quotation fills the base with its price before VAT and its project; an outside name typed before fills the rest
 HOOK.push(p=>{const m=/^co\.com\.([^.]+)\.(q|name|payee)$/.exec(p);if(!m)return;const e=(CO().com||[]).find(x=>x.id===m[1]);if(!e)return;
@@ -111,7 +118,7 @@ function kcEditor(e){const ed=kcEdit(e),base=`co.com.${e.id}`,c=kcCalc(e),st=kcS
   const names=[...new Set(CO().com.filter(x=>x.payee==='ext'&&x.name).map(x=>String(x.name).trim()))];
   return `<section class="card tv-doc kc-doc">
   <header class="tv-hd"><div><small>ใบเบิก${esc(kcKind(e))}</small><h2>${esc(e.no)} ${pl5(st[0],st[1])}</h2><p>${esc(kcName(e)||'ยังไม่ระบุผู้รับเงิน')}${kcPj(e)?' · '+esc(kcPj(e)):''}</p></div>
-    <div class="tv-big"><small>${ext&&c.w?'จ่ายสุทธิ':'ยอดเบิก'}</small><b>${fmt(ext?c.net:c.amt,2)}</b><span>บาท</span></div><button type="button" class="tv-cl" data-a="sel" data-k="com" data-id="" title="ปิด" aria-label="ปิดใบนี้">✕</button></header>
+    <div class="tv-big"><small>${ext&&c.w?'จ่ายสุทธิ':'ยอดเบิก'}</small><b>${fmt(ext?c.net:c.amt,2)}</b><span>บาท</span></div>${ed?`<button type="button" class="tv-cl tv-del" data-a="kcDel" data-id="${e.id}" title="ลบใบนี้" aria-label="ลบใบนี้">🗑</button>`:''}<button type="button" class="tv-cl" data-a="sel" data-k="com" data-id="" title="ปิด" aria-label="ปิดใบนี้">✕</button></header>
   ${kcSteps(e)}
   ${e.status==='no'&&e.why?`<p class="tv-warn">❌ ไม่อนุมัติ: ${esc(e.why)} · แก้แล้วกดส่งขออนุมัติใหม่ได้</p>`:''}
   <div class="tv-g2 tv-top">

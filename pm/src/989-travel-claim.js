@@ -96,7 +96,7 @@ function tvEditor(e){const ed=tvEdit(e),base=`co.trv.${e.id}`,u=me(),t=tvTot(e),
   if(ed)btn.push(`<span class="sp"></span><button type="button" class="btn ghost del" data-a="tvDel" data-id="${e.id}">ลบใบนี้</button>`);
   return `<section class="card tv-doc">
   <header class="tv-hd"><div><small>แบบฟอร์มเบิกค่าเดินทาง</small><h2>${esc(e.no)} ${pl5(st[0],st[1])}</h2><p>${esc(s.name||'ยังไม่เลือกผู้เบิก')} · รอบ ${(TVR.find(r=>r[0]===e.round)||['',''])[1]} ${esc(tvMonTh(e.month))}</p></div>
-    <div class="tv-big"><small>ยอดเบิกรวม</small><b>${fmt(t.all,2)}</b><span>บาท</span></div><button type="button" class="tv-cl" data-a="sel" data-k="trv" data-id="" title="ปิด" aria-label="ปิดใบนี้">✕</button></header>
+    <div class="tv-big"><small>ยอดเบิกรวม</small><b>${fmt(t.all,2)}</b><span>บาท</span></div>${ed?`<button type="button" class="tv-cl tv-del" data-a="tvDel" data-id="${e.id}" title="ลบใบนี้" aria-label="ลบใบนี้">🗑</button>`:''}<button type="button" class="tv-cl" data-a="sel" data-k="trv" data-id="" title="ปิด" aria-label="ปิดใบนี้">✕</button></header>
   ${tvSteps(e)}
   ${e.status==='no'&&e.why?`<p class="tv-warn">❌ ไม่อนุมัติ: ${esc(e.why)} · แก้แล้วกดส่งขออนุมัติใหม่ได้</p>`:''}
   <div class="tv-g2 tv-top">${info}</div>
@@ -219,7 +219,7 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .tv-hd h2{margin:2px 0;font-size:22px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.tv-hd h2 .pill{font-size:12px}
 .tv-hd p{margin:0;color:var(--muted);font-size:14px}
 .tv-big{text-align:right}.tv-big b{display:block;font-family:var(--f-display);font-size:30px;line-height:1.1;color:var(--accent)}.tv-big span{font-size:12px;color:var(--muted)}
-.tv-cl{all:unset;cursor:pointer;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;color:var(--muted)}.tv-cl:hover{background:var(--sunk);color:var(--ink)}
+.tv-cl{all:unset;cursor:pointer;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;color:var(--muted)}.tv-cl:hover{background:var(--sunk);color:var(--ink)}.tv-del{font-size:15px}.tv-del:hover{background:color-mix(in srgb,var(--bad-c,#d33) 15%,transparent)}
 .tv-st{list-style:none;display:flex;gap:0;margin:0 0 16px;padding:0;overflow-x:auto}
 .tv-st li{flex:1;min-width:120px;display:flex;align-items:flex-start;gap:8px;position:relative;padding-right:10px}
 .tv-st li:not(:last-child)::after{content:"";position:absolute;left:34px;right:8px;top:14px;height:2px;background:var(--line)}

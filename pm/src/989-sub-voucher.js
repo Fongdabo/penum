@@ -31,7 +31,7 @@ PRINT.spv=id=>{const x=P&&(P.spay||[]).find(y=>y.id===id);if(!x)return '';const 
   <div class="spv-sg">${sg('ผู้จัดทำ')}${sg('ผู้ตรวจสอบ')}${sg('ผู้อนุมัติ')}${sg('ผู้รับเงิน')}</div></div>${spvAtt(`ใบสำคัญจ่าย ${x.pvNo}`,x.photos,s)}`};
 /* 4.99.105 (user: "อยากให้แนบรูปด้วยจะดีไหม"): each payment keeps its work photos (x.photos, IndexedDB 'ph-…', in photoKeys 280);
    the voucher prints them, and the payee's ID card and bankbook copies when they are pictures, on a page after it. */
-function spvAtt(title,ph,s){const P2=(ph||[]).map(k=>`<figure><img data-ph="${esc(k)}" alt=""><figcaption>รูปผลงาน</figcaption></figure>`),
+function spvAtt(title,ph,s){const P2=(ph||[]).map(k=>{const o=spvSiteOf(k);return `<figure><img data-ph="${esc(k)}" alt=""><figcaption>${o?esc([`รูปหน้างาน ${thD(o.d)}`,o.cap].filter(Boolean).join(' · ')):'รูปผลงาน'}</figcaption></figure>`}),
     D=[['idf','สำเนาบัตรประชาชน'],['bkf','สำเนาสมุดบัญชี']].filter(([f])=>s&&s[f]&&s[f].k&&/^image\//.test(s[f].type||'')).map(([f,l])=>`<figure><img data-ph="${esc(s[f].k)}" alt=""><figcaption>${l} · ${esc(s.name||'')}</figcaption></figure>`),
     pdf=[['idf','สำเนาบัตรประชาชน'],['bkf','สำเนาสมุดบัญชี']].filter(([f])=>s&&s[f]&&s[f].k&&!/^image\//.test(s[f].type||'')).map(([,l])=>l);
   if(!P2.length&&!D.length)return '';
@@ -41,10 +41,31 @@ function spvAtt(title,ph,s){const P2=(ph||[]).map(k=>`<figure><img data-ph="${es
   <div class="spv-at"><h2>เอกสารแนบ ${esc(title)}</h2><div class="spv-g">${D.join('')}${P2.join('')}</div>${pdf.length?`<p style="font-size:11.5px;margin-top:6px">${pdf.join(' และ ')} เป็นไฟล์ PDF เปิดดูและพิมพ์แยกได้ที่ตารางผู้รับเหมาช่วง</p>`:''}</div>`}
 ACT.spvPh=b=>{const x=P&&(P.spay||[]).find(y=>y.id===b.dataset.id);if(!x)return;const s=P.subs.find(y=>y.id===x.sub)||{},L=x.photos||[];
   dialog(`รูปผลงาน ${esc(x.desc||'')} · ${esc(s.name||'')}`,`<p class="hint" style="margin-top:0">รูปจะพิมพ์ต่อท้ายใบสำคัญจ่ายของงวดนี้ พร้อมสำเนาบัตรและสมุดบัญชีของผู้รับเหมา</p>
-    <div class="ph">${L.map(k=>`<figure><img data-ph="${esc(k)}" alt="รูปผลงาน"><button type="button" class="x" data-a="spvPhDel" data-id="${x.id}" data-k="${esc(k)}" aria-label="ลบรูป">✕</button></figure>`).join('')||'<p class="muted">ยังไม่มีรูป</p>'}</div>`,
-    `<button type="button" class="btn pri" data-a="spvPhAdd" data-id="${x.id}">+ เพิ่มรูป</button>`);fillPhotos($('#dlg'))};
+    <div class="ph">${L.map(k=>`<figure><img data-ph="${esc(k)}" alt="รูปผลงาน"><button type="button" class="x" data-a="spvPhDel" data-id="${x.id}" data-k="${esc(k)}" aria-label="ลบรูป">✕</button></figure>`).join('')||'<p class="muted">ยังไม่มีรูป</p>'}</div>
+    ${spvSiteBox(x)}`,
+    `<button type="button" class="btn" data-a="spvPhSite" data-id="${x.id}">✓ ใช้รูปหน้างานที่ติ๊ก</button> <button type="button" class="btn pri" data-a="spvPhAdd" data-id="${x.id}">+ เพิ่มรูปจากเครื่อง</button>`);
+  if(typeof dlgWide==='function')dlgWide(true);fillPhotos($('#dlg'))};
+/* 4.99.106 (user: "ดึงรูปมาจากหน้างานดีไหม"): the 📷 dialog also lists the project's site photos (รายงานประจำวัน, punch list, NCR),
+   by default those dated after this subcontractor's previous payment up to this one; ticked ones are added to x.photos by key (no copy). */
+const SPVS={};
+function spvSitePh(){const L=[];(P.daily||[]).forEach(d=>(d.photos||[]).forEach(k=>L.push({k,d:d.date||'',cap:(d.caps||{})[k]||'',src:'รายงานประจำวัน'})));
+  (P.punch||[]).forEach(r=>(r.photos||[]).forEach(k=>L.push({k,d:r.found||'',cap:r.item||'',src:'Punch list'})));
+  (P.ncr||[]).forEach(r=>(r.photos||[]).forEach(k=>L.push({k,d:r.date||'',cap:r.desc||'',src:'NCR'})));
+  return L.filter(o=>o.k).sort((a,b)=>b.d.localeCompare(a.d))}
+function spvSiteOf(k){return P?spvSitePh().find(o=>o.k===k):null}
+function spvSiteBox(x){const A=spvSitePh();if(!A.length)return '<p class="hint">ยังไม่มีรูปหน้างานในโครงการนี้ (รายงานประจำวัน, Punch list, NCR)</p>';
+  const L=P.spay.filter(y=>y.sub===x.sub&&y.id!==x.id&&y.date&&x.date&&y.date<x.date).map(y=>y.date).sort(),lo=L[L.length-1]||'',hi=x.date||'';
+  const inR=A.filter(o=>(!lo||o.d>lo)&&(!hi||o.d<=hi)),all=SPVS.all===x.id||!inR.length,V=all?A:inR,have=new Set(x.photos||[]);
+  return `<h3 style="margin:14px 0 4px;font-size:15px">เลือกจากรูปหน้างาน</h3><p class="hint" style="margin:0 0 6px">${all?`ทุกรูปของโครงการ ${A.length} รูป`:`${lo?`หลังงวดก่อน (${thD(lo)})`:'ตั้งแต่เริ่มงาน'} ถึงวันที่จ่ายงวดนี้ (${thD(hi)}) · ${inR.length} รูป`}
+    ${inR.length&&inR.length<A.length?` · <button type="button" class="btn ghost sm" data-a="spvPhAll" data-id="${x.id}">${all?'เฉพาะช่วงงวดนี้':'ดูทุกวัน'}</button>`:''}</p>
+    <div class="ph spv-site">${V.map(o=>`<figure><label><img data-ph="${esc(o.k)}" alt="${esc(o.cap||'รูปหน้างาน')}"><span><input type="checkbox" data-spk="${esc(o.k)}"${have.has(o.k)?' checked disabled':''}> ${esc(thD(o.d))}</span></label><figcaption>${esc(o.src)}${o.cap?' · '+esc(o.cap):''}</figcaption></figure>`).join('')}</div>`}
+ACT.spvPhAll=b=>{SPVS.all=SPVS.all===b.dataset.id?'':b.dataset.id;ACT.spvPh(b)};
+ACT.spvPhSite=b=>{const x=P&&(P.spay||[]).find(y=>y.id===b.dataset.id);if(!x)return;const K=[...$('#dlg').querySelectorAll('[data-spk]:checked:not(:disabled)')].map(c=>c.dataset.spk);
+  if(!K.length){toast('ยังไม่ได้ติ๊กรูปหน้างาน');return}x.photos=[...new Set([...(x.photos||[]),...K])];save();render();ACT.spvPh(b);toast(`แนบรูปหน้างาน ${K.length} รูป`)};
+document.head.insertAdjacentHTML('beforeend',`<style>.spv-site{max-height:46vh;overflow:auto}.spv-site figure{width:150px}.spv-site label{display:block;cursor:pointer}
+.spv-site span{display:flex;gap:4px;align-items:center;font-size:12px;margin-top:3px}.spv-site span input{width:auto;margin:0}.spv-site figcaption{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}</style>`);
 ACT.spvPhAdd=b=>{const x=P&&(P.spay||[]).find(y=>y.id===b.dataset.id);if(!x)return;const f=$('#fileIn');f.accept='image/*';f.multiple=true;
   f.onchange=async()=>{const fs=[...f.files];f.value='';f.multiple=false;let k=0;
     for(const file of fs){try{const d=await shrink(file),key='ph-'+uid();await IDB.put(key,d);phCache[key]=d;(x.photos=x.photos||[]).push(key);k++}catch(e){}}
     save();render();ACT.spvPh({dataset:{id:x.id}});toast(k?`เพิ่มรูป ${k} รูป`:'เพิ่มรูปไม่ได้')};f.click()};
-ACT.spvPhDel=b=>{const x=P&&(P.spay||[]).find(y=>y.id===b.dataset.id);if(!x||!confirm('ลบรูปนี้?'))return;x.photos=(x.photos||[]).filter(k=>k!==b.dataset.k);IDB.del(b.dataset.k).catch(()=>{});save();render();ACT.spvPh({dataset:{id:x.id}})};
+ACT.spvPhDel=b=>{const x=P&&(P.spay||[]).find(y=>y.id===b.dataset.id);if(!x||!confirm('ลบรูปนี้?'))return;x.photos=(x.photos||[]).filter(k=>k!==b.dataset.k);if(!photoKeys().includes(b.dataset.k))IDB.del(b.dataset.k).catch(()=>{});save();render();ACT.spvPh({dataset:{id:x.id}})};
