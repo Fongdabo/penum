@@ -14651,7 +14651,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=938,V1_NAME='V1.928';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=939,V1_NAME='V1.929';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -71523,6 +71523,43 @@ function dlgWbr928(){const R=[...ui.sel].map(id=>IDX.get(id)).filter(e=>e&&e.cat
     $('#wbrInfo').textContent=t('wbr_info928',rooms.length,on,all)}
   draw()}
 XA.wbr928=dlgWbr928;
+/* ===== 929 Align Views on sheets by View Anchor (Revit 2026: a viewport's View Anchor, Center of Model or Origin, and Align Views, which puts plans on other
+   sheets at the same place on the paper) =====
+   A plan viewport on a sheet has View Anchor in its Properties: Center of Model (as before: the middle of what the view shows) or Origin (the project's
+   0,0).  With one plan viewport selected, Align Views (Properties, or the button under the viewport's rows) opens a list of the plan viewports on the
+   other sheets, those of the same scale and turn ticked: Align moves each so that its anchor (the one the selected viewport uses) lands on the same point of
+   the paper as the selected viewport's.  So the floor plans of a set line up from sheet to sheet, as Revit's Align Views does.  One undo step.
+   Saved: vp.anc929='o' on plan viewports (Center of Model is the default and not saved); cleaned. */
+Object.assign(STR,{p_anc929:['จุดยึดมุมมอง (View Anchor)','View Anchor'],anc_c929:['กึ่งกลางโมเดล (Center of Model)','Center of Model'],anc_o929:['จุดกำเนิดโครงการ (Origin)','Origin'],
+  a_alv929:['จัดแนวมุมมอง (Align Views)','Align Views'],alv_title929:['จัดแนวมุมมองในแผ่นงานอื่น (Align Views)','Align Views on other sheets'],
+  alv_note929:['มุมมองที่ติ๊กจะถูกย้ายให้ {0} อยู่ตำแหน่งเดียวกันบนกระดาษกับ "{1}"','The ticked views move so that their {0} sits on the same point of the paper as in "{1}"'],
+  alv_one929:['เลือกช่องมุมมองแปลน (Viewport) หนึ่งช่องในแผ่นงานก่อน','Select one plan viewport on a sheet first'],alv_none929:['ไม่มีแปลนในแผ่นงานอื่นให้จัดแนว','No plans on other sheets to align'],
+  alv_go929:['จัดแนว','Align'],alv_done929:['จัดแนวแล้ว {0} มุมมอง','{0} views aligned'],alv_sc929:['มาตราส่วน','Scale']});
+const anc929=vp=>vp&&vp.anc929==='o'?'o':'c';
+const isPlanVp929=vp=>{const V=vp&&viewById(vp.view);return!!V&&V.kind==='plan'};
+/* where model point m (mm) of a plan viewport falls on the paper (mm of the sheet) */
+function vpPaper929(vp,m){const B=vpBox(vp);if(!B||!B.E||!B.V)return null;const sc=B.V.scale||100,cx=B.E.x0+(B.w0||B.w)*sc/2,cy=B.E.y0+(B.h0||B.h)*sc/2,dx=(m[0]-cx)/sc,dy=(m[1]-cy)/sc,R=B.rot||0,c=Math.cos(R),s=Math.sin(R);
+  return[vp.x+dx*c-dy*s,vp.y+dx*s+dy*c]}
+/* the model point a viewport is anchored by: the middle of what it shows, or the origin */
+function vpAnchor929(vp,mode){const B=vpBox(vp);if(!B||!B.E||!B.V)return null;if((mode||anc929(vp))==='o')return[0,0];const sc=B.V.scale||100;return[B.E.x0+(B.w0||B.w)*sc/2,B.E.y0+(B.h0||B.h)*sc/2]}
+/* moves viewports T so that their anchors (by the mode of src) land where src's does; returns how many moved */
+function alignVps929(src,T){const mode=anc929(src),a=vpPaper929(src,vpAnchor929(src,mode));if(!a)return 0;let n=0;
+  edit(()=>{for(const vp of T){if(vp===src||!isPlanVp929(vp))continue;const b=vpPaper929(vp,vpAnchor929(vp,mode));if(!b)continue;vp.x=Math.round((vp.x+a[0]-b[0])*100)/100;vp.y=Math.round((vp.y+a[1]-b[1])*100)/100;n++}});return n}
+/* the plan viewports on the other sheets: [{sh, vp, V, on}] */
+function alvList929(src){const S=viewById(src.view),out=[],R0=(vpBox(src)||{}).rot||0;
+  for(const sh of P.views||[]){if(!sh||sh.kind!=='sheet'||(sh.vps||[]).includes(src))continue;for(const vp of sh.vps||[]){if(!isPlanVp929(vp))continue;const V=viewById(vp.view),B=vpBox(vp);
+    out.push({sh,vp,V,on:!!S&&(V.scale||100)===(S.scale||100)&&Math.abs(((B&&B.rot)||0)-R0)<1e-6})}}return out}
+const selVps929=()=>{const sh=activeView();return sh&&sh.kind==='sheet'?(sh.vps||[]).filter(p=>ui.sel.has(p.id)):[]};
+function dlgAlv929(){const S=selVps929();if(S.length!==1||!isPlanVp929(S[0])){toast(t('alv_one929'));return}const src=S[0],L=alvList929(src);if(!L.length){toast(t('alv_none929'));return}
+  const V0=viewById(src.view),an=t(anc929(src)==='o'?'anc_o929':'anc_c929');
+  openDlg(t('alv_title929'),`<p class="note">${esc(t('alv_note929',an,V0.name))}</p><div class="alv929" style="max-height:340px;overflow:auto">${L.map((q,i)=>`<label class="row" style="display:flex;gap:8px;align-items:center;padding:3px 0"><input type="checkbox" data-alv="${i}"${q.on?' checked':''}> <b>${esc(q.sh.number||'')}</b> ${esc(q.sh.name||'')} · ${esc(q.V.name)} · ${t('alv_sc929')} 1:${q.V.scale||100}</label>`).join('')}</div>`,
+    `<button class="btn" data-close="1">${t('cancel')}</button><button class="btn primary" data-alvok="1">${t('alv_go929')}</button>`,
+    {click(ev){if(!ev.target.dataset||!ev.target.dataset.alvok)return;const T=[...document.querySelectorAll('#dlg [data-alv]')].filter(c=>c.checked).map(c=>L[+c.dataset.alv].vp);const n=alignVps929(src,T);closeDlg();refresh();toast(t('alv_done929',n))}})}
+XA.alv929=dlgAlv929;
+XP.push((c,els)=>{if(c!=='vp'||!els.length||!els.every(isPlanVp929))return'';const a=anc929(els[0]),same=els.every(x=>anc929(x)===a);
+  return PR.grp('p_anc929')+PR.sel('anc929','p_anc929',same?a:'',[['c',t('anc_c929')],['o',t('anc_o929')]])+(els.length===1?`<div class="pr"><label></label><div><button class="btn" data-act="alv929">${t('a_alv929')}</button></div></div>`:'')});
+XF.push((cat,o,key,raw)=>{if(key!=='anc929')return false;if(cat!=='vp'||!isPlanVp929(o))return true;if(raw==='o')o.anc929='o';else delete o.anc929;return true});
+XC.push(()=>{for(const sh of P.views||[]){if(!sh||sh.kind!=='sheet')continue;for(const p of sh.vps||[]){if(!p||p.anc929===undefined)continue;if(p.anc929==='o'&&isPlanVp929(p))p.anc929='o';else delete p.anc929}}});
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -74712,6 +74749,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.926 · มุมมอง 3D แสดงระดับชั้นได้ (คุณสมบัติ แสดงระดับชั้น) เป็นกรอบรอบโมเดลพร้อมชื่อและความสูง แบบ Revit
 - V1.927 · กริดและระดับชั้นของมุมมอง 3D แสดงในแผ่นงาน (Sheet) และงานพิมพ์ PDF ด้วย แบบ Revit
 - V1.928 · ผนังตามห้อง (Walls by Room / by Segment): เลือกห้องแล้วสร้างผนังบุผิวตามขอบห้องทั้งห้องหรือเฉพาะช่วงที่คลิก เว้นช่องประตูให้ แบบ Revit 2026
+- V1.929 · จุดยึดมุมมอง (View Anchor) และจัดแนวมุมมอง (Align Views): แปลนในแผ่นงานอื่นวางตรงตำแหน่งเดียวกันบนกระดาษ ยึดกึ่งกลางโมเดลหรือจุดกำเนิดโครงการ แบบ Revit 2026
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -75841,6 +75879,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.926 · 3D views can show the levels (Properties › Show Levels) as frames around the model with their names and heights, as Revit
 - V1.927 · The grids and levels a 3D view shows print with it on sheets and in PDFs, as Revit
 - V1.928 · Walls by Room / by Segment: select rooms and make finish walls along their whole boundary or the segments you click, door openings left open, as Revit 2026
+- V1.929 · View Anchor and Align Views: plans on other sheets line up at the same place on the paper, by the centre of the model or the project origin, as Revit 2026
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -82742,6 +82781,10 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.929 test API: view anchor and align views */
+window.PenumBIM.r929={paper:(sid,vid,x,y)=>{const sh=viewById(sid),vp=sh&&sh.vps.find(p=>p.id===vid);const q=vp&&vpPaper929(vp,[x,y]);return q?q.map(v=>Math.round(v*100)/100):null},
+  anchor:(sid,vid)=>{const sh=viewById(sid),vp=sh&&sh.vps.find(p=>p.id===vid);const m=vp&&vpAnchor929(vp);const q=m&&vpPaper929(vp,m);return q?q.map(v=>Math.round(v*100)/100):null},
+  list:(sid,vid)=>{const sh=viewById(sid),vp=sh&&sh.vps.find(p=>p.id===vid);return vp?alvList929(vp).map(q=>({sh:q.sh.id,vp:q.vp.id,on:q.on})):null}};
 /* V1.928 test API: walls by room */
 window.PenumBIM.r928={edges:id=>{const E=wbrEdges928(IDX.get(id));return E?E.map(e=>({a:e.a.map(Math.round),b:e.b.map(Math.round),sep:e.sep})):null},
   make:(ids,tid,doors,off)=>{const rooms=ids.map(id=>{const r=IDX.get(id),E=wbrEdges928(r);return E?{r,E,on:E.map((e,k)=>!e.sep&&!(off||[]).includes(k))}:null}).filter(Boolean);return wbrMake928(rooms,tid,doors!==false)},
