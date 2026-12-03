@@ -14651,7 +14651,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=1037,V1_NAME='V1.1027';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=1038,V1_NAME='V1.1028';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -73503,6 +73503,56 @@ const uitHid1027=()=>{const a=optGet333().uit1027;return Array.isArray(a)?a.filt
     const tt=dc.querySelector('[data-tta1011]'),tl=tt&&tt.closest('label'),at=tl?(tl.nextElementSibling&&tl.nextElementSibling.matches('p.note')?tl.nextElementSibling:tl):th?th.closest('label')||th:null;if(at)at.insertAdjacentHTML('afterend',row);else dc.insertAdjacentHTML('beforeend',row)}catch(e){}return r}}
 document.addEventListener('change',e=>{const el=e.target;if(!el||!el.dataset||!el.dataset.uit1027)return;const id=el.dataset.uit1027,o=Object.assign({},optGet333());
   const h=new Set(uitHid1027());if(el.checked)h.delete(id);else h.add(id);o.uit1027=UIT1027.filter(x=>h.has(x));optSet333(o)},true);
+/* ===== 1028 Offset a chain with Tab (Revit: Modify > Offset, point at a line and press Tab to take every line joined to it end to end; the click offsets them all, corners met again) =====
+   Walls, beams, model lines, ducts, pipes and the other straight line elements of one category and level.  A branch (three meeting at one end) or a curved
+   member is refused, as Revit takes only a single chain.  The side is the cursor side of the line clicked; inner corners shorten and outer ones lengthen, so
+   the offset chain meets at its corners.  Copy on the Options Bar copies, off moves the chain.  One undo step.  ui.ofc1028 = {ids, v} while it is picked. */
+Object.assign(STR,{h_offset:['ชี้ข้างเส้นที่ต้องการแล้วคลิก สำเนาจะอยู่ฝั่งเมาส์ · กด Tab เลือกเส้นที่ต่อกันทั้งแนว','Point beside a line and click; the copy goes on the cursor side · Tab takes the whole chain'],
+  ofc_n1028:['เลือกทั้งแนว {0} เส้น: คลิกฝั่งที่ต้องการ (Esc ยกเลิก)','Chain of {0} picked: click the side to offset to (Esc to cancel)'],
+  ofc_none1028:['ไม่มีเส้นที่ต่อกับเส้นนี้','Nothing is joined to this line end to end'],
+  ofc_br1028:['ทางแยก (สามเส้นขึ้นไปที่จุดเดียว) หรือเส้นโค้ง เลือกเป็นแนวเดียวไม่ได้','A branch (three lines at one end) or a curved line cannot be taken as one chain'],
+  ofc_done1028:['ระยะเยื้องทั้งแนว {0} เส้นแล้ว','Offset {0} lines as one chain']});
+/* the chain through e, in order: [{e, rev}] and its corner points (a closed loop when the last end meets the first) */
+function ofcPath1028(e){if(!e||!P.els.includes(e)||GEOM[e.cat]!=='line'||lcCurve(e))return null;const S=chainOf(e);if(!S)return{err:'ofc_none1028'};
+  const E=[...S].map(id=>IDX.get(id)).filter(Boolean);if(E.some(x=>lcCurve(x)))return{err:'ofc_br1028'};
+  const key=(x,y)=>{for(const k of K)if(Math.hypot(k.x-x,k.y-y)<2)return k;const k={x,y,n:0};K.push(k);return k},K=[];
+  const ends=E.map(x=>{const a=key(x.x1,x.y1),b=key(x.x2,x.y2);a.n++;b.n++;return[a,b]});if(K.some(k=>k.n>2))return{err:'ofc_br1028'};
+  const closed=K.every(k=>k.n===2);let cur=closed?ends[0][0]:K.find(k=>k.n===1);const used=new Set(),seq=[];
+  while(seq.length<E.length){const i=ends.findIndex((p,j)=>!used.has(j)&&(p[0]===cur||p[1]===cur));if(i<0)break;used.add(i);const rev=ends[i][1]===cur;seq.push({e:E[i],rev});cur=rev?ends[i][0]:ends[i][1]}
+  if(seq.length!==E.length)return{err:'ofc_br1028'};
+  const pts=seq.map(s=>s.rev?[s.e.x2,s.e.y2]:[s.e.x1,s.e.y1]);if(!closed){const l=seq[seq.length-1];pts.push(l.rev?[l.e.x1,l.e.y1]:[l.e.x2,l.e.y2])}
+  return{seq,pts,closed}}
+/* the corner points of the chain moved D to side c (+1: the left of the path, -1: its right); corners where two lines meet are their offset lines' crossing */
+function ofcPts1028(C,c,D){const n=C.seq.length,N=C.seq.map((s,i)=>{const a=C.pts[i],b=C.pts[(i+1)%C.pts.length],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return[-(b[1]-a[1])/L*c*D,(b[0]-a[0])/L*c*D]});
+  const seg=i=>{const a=C.pts[i],b=C.pts[(i+1)%C.pts.length];return[[a[0]+N[i][0],a[1]+N[i][1]],[b[0]+N[i][0],b[1]+N[i][1]]]};
+  const meet=(i,j,q)=>{const A=seg(i),B=seg(j),rx=A[1][0]-A[0][0],ry=A[1][1]-A[0][1],sx=B[1][0]-B[0][0],sy=B[1][1]-B[0][1],den=rx*sy-ry*sx;
+    if(Math.abs(den)<1e-9*Math.hypot(rx,ry)*Math.hypot(sx,sy))return[q[0]+N[i][0],q[1]+N[i][1]];const tt=((B[0][0]-A[0][0])*sy-(B[0][1]-A[0][1])*sx)/den;return[A[0][0]+rx*tt,A[0][1]+ry*tt]};
+  const out=[];for(let k=0;k<C.pts.length;k++){const q=C.pts[k];if(C.closed)out.push(meet((k-1+n)%n,k,q));else if(k===0)out.push([q[0]+N[0][0],q[1]+N[0][1]]);else if(k===n)out.push([q[0]+N[n-1][0],q[1]+N[n-1][1]]);else out.push(meet(k-1,k,q))}return out}
+/* side of the path for the cursor beside member h (offGeo's side is of h as drawn) */
+function ofcSide1028(C,h,sd){const s=C.seq.find(x=>x.e.id===h.id);return s&&s.rev?-sd:sd}
+function ofcDo1028(C,c,D){if(!(D>0))return false;const Q=ofcPts1028(C,c,D),m=C.pts.length,copy=ui.opt.offCopy!==false;
+  if(!copy){const pn=C.seq.filter(s=>s.e.pin).length;if(pn){toast(t('pin_block',pn));return false}}
+  edit(()=>{for(let i=0;i<C.seq.length;i++){const s=C.seq[i],a=Q[i],b=Q[(i+1)%m];let x=s.e;
+      if(copy){const ids=cloneIds([s.e.id]);IDX=indexProject(P);x=IDX.get(ids[0]);if(!x)continue;P.els=P.els.filter(o=>!(GEOM[o.cat]==='host'&&o.host===x.id))}
+      const p=s.rev?[b,a]:[a,b];x.x1=p[0][0];x.y1=p[0][1];x.x2=p[1][0];x.y2=p[1][1]}});
+  toast(t('ofc_done1028',C.seq.length));return true}
+const ofcCur1028=()=>{const O=ui.ofc1028,v=activeView();if(!O||ui.tool!=='offset'||!v||v.id!==O.v)return null;const e=IDX.get(O.id),C=e&&ofcPath1028(e);if(!C||C.err||C.seq.length!==O.ids.length||C.seq.some(s=>!O.ids.includes(s.e.id))){ui.ofc1028=null;return null}return C};
+/* the Offset tool's click and its typed distance both end in offsetEl: a member of the picked chain offsets the chain */
+{const f0=offsetEl;offsetEl=function(h,sd,D){const C=ofcCur1028();if(C&&h&&C.seq.some(s=>s.e.id===h.id)){ui.ofc1028=null;ofcDo1028(C,ofcSide1028(C,h,sd),D);refresh();return}
+  if(ui.ofc1028)ui.ofc1028=null;return f0.apply(this,arguments)}}
+{const f0=setTool;setTool=function(tool){if(tool!==ui.tool)ui.ofc1028=null;return f0.apply(this,arguments)}}
+{const f0=cancelTool;cancelTool=function(hard){if(!hard&&ui.ofc1028&&ui.tool==='offset'){ui.ofc1028=null;ui.pts=[];refresh();return}return f0.apply(this,arguments)}}
+function ofcTab1028(){const v=activeView();if(ui.tool!=='offset'||!v||v.kind!=='plan'||!ui.cur||ui.curPane<0||(ui.pts&&ui.pts.length))return false;
+  const nav=navOf(v),w={x:(ui.cur.x-nav.ox)/nav.s,y:(ui.cur.y-nav.oy)/nav.s},h=hitLine(v,w);if(!h||!P.els.includes(h))return false;
+  const C=ofcPath1028(h);if(!C)return false;if(C.err){toast(t(C.err));return true}ui.ofc1028={id:h.id,ids:C.seq.map(s=>s.e.id),v:v.id};hint(t('ofc_n1028',C.seq.length));refresh();return true}
+window.addEventListener('keydown',e=>{if(e.key!=='Tab'||e.ctrlKey||e.altKey||e.metaKey||ui.tool!=='offset'||ui.typed||/^(INPUT|TEXTAREA|SELECT)$/.test((e.target&&e.target.tagName)||''))return;
+  if(ofcTab1028()){e.preventDefault();e.stopImmediatePropagation()}},true);
+/* the chain picked, and where it goes */
+{const f0=revitMarks;revitMarks=function(ctx,v,nav,g){const r=f0.apply(this,arguments);try{const K=ofcCur1028();if(K&&v===activeView()){const X=g.X,Y=g.Y,line=(Q,cl)=>{ctx.beginPath();Q.forEach((q,i)=>i?ctx.lineTo(X(q[0]),Y(q[1])):ctx.moveTo(X(q[0]),Y(q[1])));if(cl)ctx.closePath();ctx.stroke()};
+    ctx.strokeStyle=C.hot||'#f59e0b';ctx.lineWidth=2.6;line(K.pts,K.closed);
+    if(ui.cur&&ui.curPane>=0){const w={x:(ui.cur.x-nav.ox)/nav.s,y:(ui.cur.y-nav.oy)/nav.s},graph=ui.opt.offMode==='graph',h0=graph&&ui.pts.length?IDX.get(ui.pts[0].id):null,
+      h=h0&&K.seq.some(s=>s.e.id===h0.id)?h0:(()=>{const x=hitLine(v,w);return x&&K.seq.some(s=>s.e.id===x.id)?x:IDX.get(ui.ofc1028.id)})();
+      if(h){const q=offGeo(v,h,w),D=graph?(ui.pts.length?q.D:0):(ui.opt.dist||1000);if(D>0){ctx.strokeStyle=C.accent||C.sel;ctx.lineWidth=1.4;ctx.setLineDash([5,3]);line(ofcPts1028(K,ofcSide1028(K,h,q.sd),D),K.closed);ctx.setLineDash([])}}}}}catch(x){}return r}}
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -76791,6 +76841,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.1025 · หน้าต่างพารามิเตอร์ส่วนกลาง (Global Parameters) มีปุ่ม เลื่อนขึ้น เลื่อนลง และเรียงตามชื่อ ก→ฮ / ฮ→ก แบบ Revit
 - V1.1026 · หน้าต่างแม่แบบมุมมอง (View Templates) มี แสดงมุมมอง (Show Views) เลือกมุมมองอื่นแล้วใช้ค่าของมุมมองนั้นกับมุมมองปัจจุบันได้ แบบ Revit
 - V1.1027 · ตัวเลือก › หน้าตา มี เครื่องมือและการวิเคราะห์ (Tools and analyses) ติ๊กออกเพื่อซ่อนแท็บสถาปัตย์ โครงสร้าง เหล็ก งานระบบ ผังบริเวณ หรือวิเคราะห์ แบบ Revit
+- V1.1028 · เครื่องมือ ระยะเยื้อง (Offset) ชี้เส้นแล้วกด Tab เลือกเส้นที่ต่อกันทั้งแนว คลิกแล้วเยื้องทั้งแนวพร้อมกัน มุมต่อกันพอดี แบบ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -78019,6 +78070,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.1025 · Global Parameters: Move Up, Move Down, Sort Ascending and Sort Descending, as Revit
 - V1.1026 · View Templates: Show Views, to apply another view's properties to the current view, as Revit
 - V1.1027 · Options › User Interface › Tools and analyses: untick Architecture, Structure, Steel, Systems, Massing & Site or Analyze to hide its ribbon tab, as Revit
+- V1.1028 · Offset: press Tab on a line to take the whole chain joined to it; the click offsets the chain with its corners met, as Revit
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -84920,6 +84972,13 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.1028 test API: offset chain */
+window.PenumBIM.r1028={mk:(pts,closed,cat)=>{const v=activeView(),ids=[];edit(()=>{const n=pts.length-(closed?0:1);for(let i=0;i<n;i++){const a=pts[i],b=pts[(i+1)%pts.length],o=newLineEl(cat||'mline',v.level,{x:a[0],y:a[1]},{x:b[0],y:b[1]});P.els.push(o);ids.push(o.id)}});return ids},
+  at:(x,y)=>{const v=activeView(),n=navOf(v);ui.curPane=ui.ap;ui.cur={x:x*n.s+n.ox,y:y*n.s+n.oy};return ui.cur},mid:()=>{const v=activeView(),n=navOf(v),pn=PANES[ui.ap];return{x:(pn.w*0.3-n.ox)/n.s,y:(pn.h*0.05-n.oy)/n.s,s:n.s,w:pn.w,h:pn.h}},
+  tab:()=>{window.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}));return ui.ofc1028?ui.ofc1028.ids.slice():null},
+  click:(x,y)=>{revitClick(PANES[ui.ap],activeView(),null,{x,y},null,{x,y},false);return ui.ofc1028?1:0},
+  els:ids=>ids.map(id=>{const e=IDX.get(id);return e?[e.x1,e.y1,e.x2,e.y2].map(q=>Math.round(q)):null}),cnt:cat=>P.els.filter(e=>e.cat===(cat||'mline')).length,
+  last:(k,cat)=>P.els.filter(e=>e.cat===(cat||'mline')).slice(-k).map(e=>[e.x1,e.y1,e.x2,e.y2].map(q=>Math.round(q))),why:(x,y)=>{const v=activeView(),h=hitLine(v,{x,y}),C=h&&ofcPath1028(h);return{v:v.kind,h:h&&h.id,inEls:!!h&&P.els.includes(h),c:C&&(C.err||C.seq.length),tool:ui.tool,typed:ui.typed,cp:ui.curPane,pts:ui.pts&&ui.pts.length}},st:()=>ui.ofc1028?ui.ofc1028.ids.slice():null,pin:id=>{edit(()=>{IDX.get(id).pin=true})}};
 /* V1.1027 test API: tools and analyses */
 window.PenumBIM.r1027={hid:()=>uitHid1027(),raw:()=>optGet333().uit1027||null,set:a=>{const o=Object.assign({},optGet333());o.uit1027=a;optSet333(o);return uitHid1027()},
   tabs:()=>[...document.querySelectorAll('#rtabs [data-rtab]')].map(b=>b.dataset.rtab),cur:()=>ui.rtab,go:id=>{ui.rtab=id;renderRibbon();return ui.rtab},
