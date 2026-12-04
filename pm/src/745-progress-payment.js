@@ -29,9 +29,9 @@ function ppTable(cur){const I=P.info,cols=ppCols(),rows=ppRows(),R='class="r"',p
   return `<table class="pp"><thead>${head}</thead><tbody>${body}<tr class="sp"><td colspan="${7+cols.length*2}"></td></tr>
     ${foot('รวม','t',(c,j)=>colSum(j),fmt(tot,2))}
     ${n(I.adv)?foot(`หักคืนเงินล่วงหน้า ${fmtq(I.adv)}%`,'bl',c=>c.adv):''}
-    ${n(I.ret)?foot(`ประกันผลงาน ${fmtq(I.ret)}%`,'bl',c=>c.ret):''}
+    ${n(I.ret)||calc.some(c=>c&&n(c.ret)>0.005)?foot(n(I.ret)?`ประกันผลงาน ${fmtq(I.ret)}%`:(e=>e?`ประกันผลงาน ${fmtq(e.r)}%${e.last?' (หักงวดสุดท้าย)':''}`:'ประกันผลงาน')(typeof retFromInst==='function'&&retFromInst()),'bl',c=>c.ret):''}
     ${foot(`ภาษีมูลค่าเพิ่ม ${fmtq(I.vat)}%`,'',c=>c.vat)}
-    ${n(I.wht)?foot(`หัก ณ ที่จ่าย ${fmtq(I.wht)}%`,'rd',c=>c.wht):''}
+    ${n(I.wht)||calc.some(c=>c&&n(c.wht)>0.005)?foot(n(I.wht)?`หัก ณ ที่จ่าย ${fmtq(I.wht)}%`:'หัก ณ ที่จ่าย','rd',c=>c.wht):''}
     ${foot('ยอดสุทธิ','n',c=>c.net)}${ppRcv(cols,calc,cu)}</tbody></table>`}
 // what the client actually paid on each bill (dates from the receipts / slips) and what is still owed
 function ppRcv(cols,calc,cu){const on=cols.map((c,j)=>c.b&&c.b.status!=='draft'&&calc[j]);if(!on.some(Boolean))return '';
