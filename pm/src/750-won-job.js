@@ -62,8 +62,12 @@ ACT.qPull=b=>{const Q=CO().quotes.find(q=>q.id===b.dataset.id);if(!Q)return;if(!
    matches the quote. The contract value can also be typed under วิธีเบิกงวด, and รวม VAT reads the contract value. */
 const cvQuote=p=>{const Q=(CO().quotes||[]).find(q=>q.pj===p.id&&q.status==='won');return Q?{Q,v:Math.round(qCalc(Q).net*100)/100}:null};
 const cvByBoq=p=>p.info.cvAuto&&(p.boq.items||[]).length;
-function cvSyncAll(){let ch=0;Object.values(DB.projects||{}).forEach(p=>{const I=p.info;if(!I||cvByBoq(p))return;let x;try{x=cvQuote(p)}catch(e){return}if(!x)return;
+function cvSyncAll(){let ch=0;Object.values(DB.projects||{}).forEach(p=>{const I=p.info;if(!I)return;let x;try{x=cvQuote(p)}catch(e){return}if(!x)return;
   const eq=(a,b)=>Math.abs(n(a)-n(b))<0.01;
+  // 2026-12-04 (user: LOPIA QT-002/QT-003 ได้งาน but มูลค่าสัญญา 0): a job linked to a won quote whose contract is still 0
+  // (made empty with + งานย่อย or a new project, or won before the quote had prices) takes the quote's value
+  if(x.v>0&&!(n(cvByBoq(p)?n(p.boq.sub)+n(p.boq.ohp):I.cv)>0)){if(typeof sfLogAdd==='function')sfLogAdd('p:'+p.id,'มูลค่าสัญญา (ตาม '+x.Q.no+')',0,x.v,'อัตโนมัติ');I.cvAuto=0;I.cv=x.v;I.cvQ=x.v;ch=1;return}
+  if(cvByBoq(p))return;
   if(I.cvQ==null){if(eq(I.cv,x.v)){I.cvQ=x.v;ch=1}return}
   if(eq(I.cvQ,x.v))return;if(eq(I.cv,I.cvQ)){if(typeof sfLogAdd==='function')sfLogAdd('p:'+p.id,'มูลค่าสัญญา (ตาม '+x.Q.no+')',n(I.cv),x.v,'อัตโนมัติ');I.cv=x.v}I.cvQ=x.v;ch=1});return ch}
 {const r=render;render=function(){try{if(cvSyncAll())save()}catch(e){}return r.apply(this,arguments)}}
