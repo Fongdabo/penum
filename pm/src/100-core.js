@@ -116,6 +116,8 @@ const vName=id=>(P.vendors.find(v=>v.id===id)||{}).name||'–';
 const subName=id=>(P.subs.find(v=>v.id===id)||{}).name||'–';
 const boqCost=it=>n(it.q)*(n(it.m)+n(it.l));
 const groupsInBoq=()=>[...new Set(P.boq.items.map(i=>i.g))].filter(Boolean);
+// retention rate for labels: a quotation-made project keeps it per งวด (it.rp/it.rx, info.ret 0), see 989-retention-zero
+function retRate(){const r=n(P.info.ret);if(r||typeof retFromInst!=='function')return r;const e=retFromInst();return e?e.r:0}
 function contract(){
   const I=P.info,base=I.cvAuto&&P.boq.items.length?(n(P.boq.sub)+n(P.boq.ohp)):n(I.cv);
   const vo=sum(P.vos.filter(v=>v.status==='ok'),v=>(v.type==='omit'?-1:1)*n(v.amt));
