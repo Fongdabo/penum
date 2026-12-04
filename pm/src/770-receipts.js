@@ -31,6 +31,11 @@ function rcIns(h,sel){const pb=h.indexOf(`data-a="print" data-k="bill" data-id="
   const pb=h.indexOf(`data-a="print" data-k="bill" data-id="${sel.id}"`),end=pb<0?-1:h.indexOf('</section>',pb);
   // a short line inside the bill itself: what came in, what is still owed, and a button that jumps to the receipts
   const got=billRecv(sel),net=billCalc(sel).net,ds=pb<0?-1:h.indexOf('<dl class="stats"',pb);
+  // 4.99.135 a quotation-made project holds retention per งวด (info.ret stays 0): the box label reads that rate, not 0%
+  if(!n(P.info.ret)&&billCalc(sel).ret>0.005&&typeof retFromInst==='function'){const e=retFromInst();if(e)h=h.replace(/<dt>หักประกันผลงาน 0%<\/dt>/,`<dt>หักประกันผลงาน ${fmtq(e.r)}%${e.last?' <small>(หักงวดสุดท้าย)</small>':''}</dt>`)}
+  // 4.99.135 a draft has not gone to the client: nothing is owed yet, so no ค้างรับ and no receipts card until it is issued
+  if(sel.status==='draft'){const note=`<div class="rc-strip"><b>การรับเงิน</b><span class="muted">ใบนี้ยังเป็น “ร่าง” ยังไม่ได้ส่งลูกค้า จึงยังไม่นับเป็นยอดค้างรับ · เปลี่ยนสถานะเป็น “ส่งเบิกแล้ว” เมื่อส่งให้ลูกค้า</span></div>`;
+    return ds>0&&ds<end?h.slice(0,ds)+note+h.slice(ds):h}
   if(ds>0&&ds<end){const strip=`<div class="rc-strip"><b>การรับเงิน</b><span>รับแล้ว <b style="color:var(--good)">${fmt(got,2)}</b></span><span>ค้างรับ <b style="color:${net-got>0.005?'var(--danger)':'var(--good)'}">${net-got>0.005?fmt(net-got,2):'ครบแล้ว'}</b></span><span class="sp" style="flex:1"></span>${net-got>0.005?`<button type="button" class="btn sm pri" data-a="rcAdd" data-id="${sel.id}" data-go="1">+ บันทึกรับเงิน (กรณีได้ไม่ครบใส่ยอดจริง)</button>`:''}<button type="button" class="btn sm" data-a="rcGo">ดูการรับเงิน / แนบสลิป ↓</button></div>`;
     h=h.slice(0,ds)+strip+h.slice(ds);return rcIns(h,sel)}
   if(end<0)return h+rcCard(sel);return h.slice(0,end+10)+rcCard(sel)+h.slice(end+10)}}
