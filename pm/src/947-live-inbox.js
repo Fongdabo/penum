@@ -12,7 +12,8 @@ if(window.penumLive){
     ok:liveWhy,
     // wait while a form is open or someone is typing, so a send never wipes what is on screen
     busy:()=>{const d=$('#dlg'),a=document.activeElement;return !!(d&&d.open)||!!(a&&a.matches&&a.matches('input,textarea,select,[contenteditable]'))},
-    apply:(id,data,extra,nm,first)=>{if(liveWhy()||!data||!data.info)return false;
+    apply:(id,data,extra,nm,first)=>{if(!liveWhy()&&data&&data.qpatch&&typeof liveQPatch==='function')return liveQPatch(extra&&extra.qpatch);
+      if(liveWhy()||!data||!data.info)return false;
       const p=migrate(JSON.parse(JSON.stringify(data)));p.id=id;
       for(const [k,v] of Object.entries((extra&&extra.photos)||{}))IDB.put(k,v).catch(()=>{});
       if(DB.projects[id]&&DB.projects[id].jn&&!p.jn)p.jn=DB.projects[id].jn;// 4.99.39: keep the job's งานที่ N (989-job-numbers)
