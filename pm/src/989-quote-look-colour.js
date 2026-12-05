@@ -1,0 +1,68 @@
+/* ---------- 4.99.143 one quotation look with a colour choice (user, 2026-12-05: "ต่างกันตรงไหน ... ทำไมไม่รวมกันเลย", "ก็ทำให้เลือกสีได้ก็จบแล้ว")
+   ORIEN Modern, ขาวดำเรียบ, สีตามโลโก้บริษัท and ย่อ 1 หน้า (983) were one layout in four cards. The gallery now shows one card, ORIEN Modern,
+   with a colour row (ORIEN / ขาวดำ / สีจากโลโก้ / เลือกสีเอง) and a ย่อ 1 หน้า tick, so any colour can also be one page.
+   Q.fcol: '' ORIEN, 'mono', 'logo' (C.formLogoCol, read from the company logo), 'own' (C.formColor, the old "brand" colour, company-wide).
+   A quotation saved before keeps Q.form 'mono' / 'brand' / 'short' and no Q.fcol, and prints exactly as before through 983;
+   it moves to Q.fcol (form 'modern', or 'short' when one page) only when the colour or the tick is changed here. */
+const LK_BASE=new Set(['modern','mono','brand','short']);
+const LK_COLS=[['','ORIEN','#1C8F9B'],['mono','ขาวดำ','#222222'],['logo','สีจากโลโก้',''],['own','เลือกสีเอง','']];
+const lkIs=id=>LK_BASE.has(id)||/^lk-/.test(id||'');
+// the colour a quotation prints in, old picks read as they printed
+const lkCol=Q=>{if(Q.fcol!=null)return Q.fcol;const c=fsCur(Q);return c==='mono'?'mono':c==='brand'?'own':''};
+const lkLogoKey=C=>{const s=C.logo||'';return s.length+':'+s.slice(-24)};
+const lkHex=(C,c)=>c==='own'?(fsRgb(C.formColor)?C.formColor:'#1c8f9b'):c==='logo'?(fsRgb(C.formLogoCol)?C.formLogoCol:fsRgb(C.formColor)?C.formColor:'#1c8f9b'):'';
+async function lkLogoRead(C){if(!C.logo)return '';if(C.formLogoKey===lkLogoKey(C)&&fsRgb(C.formLogoCol))return C.formLogoCol;
+  const c=await fsLogoColor(C.logo);if(c){C.formLogoCol=c;C.formLogoKey=lkLogoKey(C)}return c}
+// move an older pick onto the new fields (prints the same)
+function lkMove(Q){if(Q.fcol==null)Q.fcol=lkCol(Q);Q.look='';Q.form=Q.one?'short':'modern'}
+
+// the colour over the print: the same classes 983 used for its mono and brand forms
+{const f=PRINT.quote;PRINT.quote=function(id){const h=f.apply(this,arguments),C=CO(),Q=(C.quotes||[]).find(q=>q.id===id);
+  if(!Q||Q.fcol==null||!Q.fcol||typeof h!=='string'||h.indexOf('<div class="qm"')<0||!lkIs(fsCur(Q)))return h;
+  const F=fsForm(fsCur(Q));if(F&&(F.th||F.pr))return h;
+  const st=Q.fcol==='mono'?'':` style="${Object.entries(fsVars(lkHex(C,Q.fcol))).map(([k,v])=>`${k}:${v}`).join(';')}"`;
+  return (h.indexOf(FS_CSS)<0?FS_CSS:'')+h.replaceAll('<div class="qm"',`<div class="qm fs-${Q.fcol==='mono'?'mono':'brand'}"${st}`)}}
+
+// a hidden form per colour and page count, only so the card's small picture shows the quotation's own colour (983 fsMini caches by form id)
+function lkMini(Q){const c=lkCol(Q),one=!!Q.one;if(!c&&!one)return 'modern';const C=CO(),id=`lk-${c||'orien'}-${one?1:0}-${(lkHex(C,c)||'').slice(1)}`;
+  if(!fsForm(id)){FS_FORMS.push({id,g:'pvt',n:'ORIEN Modern',d:'',p:0,set:{look:'',one,fcol:c}});FS_HIDE.add(id)}return id}
+FS_HIDE.add('mono');FS_HIDE.add('brand');FS_HIDE.add('short');
+{const F=fsForm('modern');if(F)F.d='แบบเริ่มต้น เลือกสีได้ (ORIEN ขาวดำ สีโลโก้ หรือสีที่เลือกเอง) และย่อให้อยู่ 1 หน้าได้'}
+
+const LK_UI=`<style>
+.lkc{display:flex;flex-direction:column;gap:8px;margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.lkc-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}.lkc-r>b{min-width:64px}
+.lkc-r button{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1.5px solid var(--line);border-radius:18px;background:var(--surface);color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.lkc-r button:hover{border-color:var(--accent)}.lkc-r button.on{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent);font-weight:600}
+.lkc-r button[disabled]{opacity:.5;cursor:not-allowed}
+.lkc-r i{display:inline-block;width:16px;height:16px;border-radius:50%;border:1px solid rgba(0,0,0,.25);flex:none}
+.lkc-r input[type=color]{width:40px;height:28px;padding:0 2px;border-radius:6px}
+.lkc-r label{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px}
+</style>`;
+function lkPanel(Q){const C=CO(),c=lkCol(Q),sw=v=>{const x=v==='logo'?(fsRgb(C.formLogoCol)?C.formLogoCol:''):v==='own'?(fsRgb(C.formColor)?C.formColor:''):LK_COLS.find(r=>r[0]===v)[2];
+    return x?`<i style="background:${esc(x)}"></i>`:`<i style="background:conic-gradient(#e33,#ec3,#3c6,#39e,#a3e,#e33)"></i>`};
+  const btn=([v,t])=>`<button type="button" class="${c===v?'on':''}" data-a="lkCol" data-id="${Q.id}" data-v="${v}" aria-pressed="${c===v}"${v==='logo'&&!C.logo?' disabled title="ใส่โลโก้บริษัทในตั้งค่าบริษัทก่อน"':''}>${v==='mono'?'<i style="background:linear-gradient(90deg,#111 50%,#fff 50%)"></i>':sw(v)}${t}</button>`;
+  return LK_UI+`<div class="lkc"><div class="lkc-r"><b>สีของใบ</b>${LK_COLS.map(btn).join('')}${c==='own'?`<input type="color" data-lkc="${Q.id}" value="${esc(lkHex(C,'own'))}" aria-label="เลือกสีเอง"><small class="muted">สีนี้ใช้กับทุกใบที่เลือก "เลือกสีเอง"</small>`:''}</div>
+    <div class="lkc-r"><b>ความยาว</b><label><input type="checkbox" data-lk1="${Q.id}"${Q.one?' checked':''}> ย่อ 1 หน้า</label><small class="muted">รายการ ยอดรวม และลายเซ็นอยู่หน้าเดียว เหมาะกับงานเล็ก งานซ่อม</small></div></div>`}
+
+// the gallery: one ORIEN Modern card for the four, its picture in the quotation's colour, the colour row under the cards
+{const f=salesQuote;salesQuote=function(){const C=CO(),Q=C.quotes.find(q=>q.id===S.sel.quote)||C.quotes.slice().reverse()[0];
+  const base=Q&&lkIs(fsCur(Q)),fm=Q&&Q.form;if(base)Q.form='modern';let h;
+  try{h=f.apply(this,arguments)}finally{if(base){if(fm===undefined)delete Q.form;else Q.form=fm}}
+  if(!base||h.indexOf('<div class="fsg-l">')<0)return h;
+  const m=lkMini(Q);if(m!=='modern')h=h.replace('data-fsmini="modern"',`data-fsmini="${m}"`).replace(/(<img class="fs-mini" alt="" data-fsmini="lk-[^"]*") src="[^"]*"/,'$1');
+  if(m!=='modern'&&FS_MINI[fsMiniKey(fsForm(m))])h=h.replace(`data-fsmini="${m}"`,`data-fsmini="${m}" src="${FS_MINI[fsMiniKey(fsForm(m))]}"`);
+  const k=h.indexOf('<div class="fsg-l">'),e=h.indexOf('</div>',k);return e<0?h:h.slice(0,e+6)+lkPanel(Q)+h.slice(e+6)}}
+
+ACT.lkCol=async b=>{const C=CO(),Q=C.quotes.find(q=>q.id===b.dataset.id),v=b.dataset.v;if(!Q)return;
+  if(v==='logo'){const c=await lkLogoRead(C);if(!c){toast('อ่านสีจากโลโก้ไม่ได้ ลองเลือกสีเอง');return}}
+  if(v==='own'&&!fsRgb(C.formColor))C.formColor=(await lkLogoRead(C))||'#1c8f9b';
+  lkMove(Q);Q.fcol=v;save();render();toast(`ใบเสนอราคานี้พิมพ์สี ${(LK_COLS.find(r=>r[0]===v)||[,''])[1]}แล้ว`)};
+document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;const C=CO();
+  if(t.dataset.lk1){const Q=C.quotes.find(q=>q.id===t.dataset.lk1);if(!Q)return;Q.one=!!t.checked;lkMove(Q);save();render();toast(Q.one?'ย่อให้อยู่ 1 หน้าแล้ว':'พิมพ์แบบเต็มแล้ว')}
+  else if(t.dataset.lkc){const Q=C.quotes.find(q=>q.id===t.dataset.lkc);if(!Q||!fsRgb(t.value))return;C.formColor=t.value;lkMove(Q);Q.fcol='own';save();render()}});
+
+// the line above the quotation lines (939) names the colour and the page count
+if(typeof qfcBar==='function'){const f=qfcBar;qfcBar=function(Q){const h=f.apply(this,arguments);if(!Q||!lkIs(fsCur(Q)))return h;const k=qForm(Q);if(k==='G'||k==='E')return h;
+  const c=lkCol(Q),t='ORIEN Modern'+(c?' · '+(LK_COLS.find(r=>r[0]===c)||[,''])[1]:'')+(Q.one?' · ย่อ 1 หน้า':'');
+  return h.replace(/(พิมพ์เป็น <b>)[^<]*(<\/b>)/,`$1${esc(t)}$2`)}}
