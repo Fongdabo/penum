@@ -53,6 +53,8 @@ const T={menu:['สิทธิ์การใช้งาน','Licence'],sub:['
   lineD:['คัดลอกข้อความไว้แล้ว เปิด LINE › เพิ่มเพื่อน › ค้นหาไอดี {0} › เปิดแชท › วาง (Ctrl+V) › ส่ง หรือสแกน QR ในหน้าที่เพิ่งเปิดด้วยมือถือ','The message is copied. Open LINE › Add friend › search the ID {0} › open the chat › paste (Ctrl+V) › send, or scan the QR code on the page that just opened.'],
   askH:['ขอรหัสเปิดใช้งาน {0}','Activation code for {0}'],
   askB:['บริษัท: \nผู้ติดต่อ: \nโทร: \nต้องการ: ทดลองใช้ฟรี / เช่าใช้','Company: \nContact person: \nPhone: \nWanted: free trial / rental'],
+  warnAr:['ต่ออายุอัตโนมัติ: {0} ครบกำหนด {1} (อีก {2} วัน) ORIEN จะต่ออายุให้เองและส่งใบแจ้งหนี้ ไม่ต้องใส่รหัสใหม่','Auto-renewal: {0} is due on {1} ({2} days). ORIEN renews it and sends the invoice; nothing to enter.'],
+  roOd:['{0} แก้ไขไม่ได้ชั่วคราว เพราะมีใบแจ้งหนี้ค่าเช่าค้างชำระ เปิดดูและพิมพ์ได้ งานเดิมอยู่ครบ เมื่อ ORIEN ได้รับชำระ โปรแกรมจะกลับมาใช้ได้เอง','{0} cannot save for now: a rental invoice is overdue. It can show and print and your work is kept. Once ORIEN receives the payment it works again by itself.'],
   renewT:['ORIEN อัปเดตสิทธิ์การใช้งานให้แล้ว ใช้ได้ถึง {0}','ORIEN updated your licence, valid until {0}'],close:['ปิด','Close'],
   upT:['ยังไม่ได้ใช้ {0}?','Not using {0} yet?'],upB:['ขอเพิ่ม {0}','Add {0}'],upH:['ขอเพิ่มโปรแกรม {0}','Add {0} to our licence'],upFrom:['เริ่มต้น','from'],
   upP:['ORIEN จะเพิ่ม {0} ในรหัสเดียวกับที่บริษัทใช้อยู่ เมื่ออนุมัติแล้ว รหัสใหม่จะมาถึงเครื่องนี้เอง ไม่ต้องพิมพ์','ORIEN adds {0} to the code your company already uses. Once approved, the new code reaches this device by itself: nothing to type.'],
@@ -180,7 +182,7 @@ const CSS=`html.plk-hide body{visibility:hidden!important}html.plk-hide #plk,htm
 
 function toast(m){let el=document.querySelector('.plk-toast');if(!el){if(!document.body)return;el=document.createElement('div');el.className='plk-toast';el.setAttribute('data-noxl','');el.setAttribute('role','status');document.body.appendChild(el)}
   el.textContent=m;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),3200)}
-function noSave(){if(S.st!=='ro'||Date.now()-(noSave.t||0)<60e3)return;noSave.t=Date.now();setTimeout(()=>toast(t(S.why==='rev'?'noSaveR':'noSave',C.name)),0)}
+function noSave(){if(S.st!=='ro'||Date.now()-(noSave.t||0)<60e3)return;noSave.t=Date.now();setTimeout(()=>toast(S.why!=='rev'&&S.p&&S.p.od?t('roOd',C.name):t(S.why==='rev'?'noSaveR':'noSave',C.name)),0)}
 const fmt=n=>Number(n||0).toLocaleString(EN()?'en-US':'th-TH');
 function info(p,cls='',tag=''){const d=diffD(today(),p.exp);
   return `<dl class="plk-i ${cls}"><div><dt>${t('co')}</dt><dd>${esc(p.co)}${tag?' '+tag:''}</dd></div><div><dt>${t('apps')}</dt><dd>${apOf(p).map(a=>esc(APPN[a]||a)).join(' · ')}${p.pl==='pilot'?` <span class="plk-pill warn">${t('pilot')}</span>`:''}</dd></div>
@@ -233,7 +235,7 @@ function paintGate(){let g=document.getElementById('plk');if(S.st!=='none'){if(g
   if(val)tryCode(val,g.querySelector('#plkR'));else setTimeout(()=>{const i=g.querySelector('#plkIn');if(i)i.focus()},60)}
 
 function paintBan(){let b=document.getElementById('plkBan');const p=S.p,d=p?diffD(today(),p.exp):0,k='penum.lic.ban.'+C.app;
-  const x=S.st==='warn'?[t('warn',C.name,thD(p.exp),d),'warn']:S.st==='grace'?[t('grace',C.name,thD(p.exp),GRACE+d),'bad']:S.st==='ro'?[t(S.why==='rev'?'roRev':'roExp',C.name),'bad']:null;
+  const x=S.st==='warn'?[t(p.ar?'warnAr':'warn',C.name,thD(p.exp),d),'warn']:S.st==='grace'?[t('grace',C.name,thD(p.exp),GRACE+d),'bad']:S.st==='ro'?[t(S.why==='rev'?'roRev':p&&p.od?'roOd':'roExp',C.name),'bad']:null;
   if(!x||(S.st==='warn'?get(k)===today():ss(k)===S.st)){if(b)b.remove();return}
   if(!b){b=document.createElement('div');b.id='plkBan';b.setAttribute('data-noxl','');b.setAttribute('role','status');document.body.appendChild(b);own(b)}
   b.className='plk-ban '+x[1];b.innerHTML=`<span>${esc(x[0])}</span><button type="button" class="plk-b" data-plk="open">${t('menu')}</button><button type="button" class="plk-x" data-plk="hide" aria-label="${t('close')}">×</button>`}
@@ -249,7 +251,7 @@ function putMenu(){if(document.querySelector('[data-penum-lic]'))return;const m=
 
 let DLG=null;
 function openDlg(){if(!DLG){DLG=document.createElement('dialog');DLG.className='plk-dlg';DLG.setAttribute('data-noxl','');document.body.appendChild(DLG);own(DLG)}
-  const p=S.p,st=S.st,msg=st==='free'?`<p>${t('free',esc(C.name))}</p>`:st==='ro'?`<p class="plk-bad">${t(S.why==='rev'?'roRev':'roExp',esc(C.name))}</p>`:st==='grace'?`<p class="plk-bad">${t('grace',esc(C.name),thD(p.exp),GRACE+diffD(today(),p.exp))}</p>`:!p?`<p>${t('none')}</p>`:'';
+  const p=S.p,st=S.st,msg=st==='free'?`<p>${t('free',esc(C.name))}</p>`:st==='ro'?`<p class="plk-bad">${t(S.why==='rev'?'roRev':p&&p.od?'roOd':'roExp',esc(C.name))}</p>`:st==='grace'?`<p class="plk-bad">${t('grace',esc(C.name),thD(p.exp),GRACE+diffD(today(),p.exp))}</p>`:!p?`<p>${t('none')}</p>`:'';
   DLG.innerHTML=`<div class="plk-hd"><b>${t('menu')}</b><small>${esc(C.name)}</small></div>
   <div class="plk-bd">${msg}${S.many?`<p class="plk-mut">${t('useP')}</p>`:''}${p?info(p,S.many?'ok':'',S.many?`<span class="plk-pill ok">${t('inUse')}</span>`:''):''}${(S.alt||[]).map(q=>info(q).replace(/<\/dl>$/,`<div class="plk-usew"><button type="button" class="plk-b plk-use" data-plk="use" data-who="${esc(who(q))}">${t('use')}</button></div></dl>`)).join('')}<details${(!p&&st!=='free')||st==='ro'||st==='grace'||ss(PEND)?' open':''}><summary>${t('newC')}</summary><textarea id="plkNew" rows="3" placeholder="PNM1.…" spellcheck="false" autocomplete="off">${esc(ss(PEND))}</textarea><div id="plkNewR"></div></details>${st==='free'||st==='ok'?'':ask()}</div>
   <div class="plk-ft"><button type="button" class="plk-b" data-plk="close" style="margin-left:auto">${t('close')}</button></div>`;
@@ -296,7 +298,7 @@ async function renewals(){renewals.t=Date.now();const L=regGet();if(!L.length)re
     const k=await crypto.subtle.importKey('raw',await sha('k'+cur),'AES-GCM',false,['decrypt']);
     const code=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(e.iv)},k,b64(e.ct)));
     const r=await verify(code),o=await verify(cur);if(!r.ok||!o.ok||r.p.co!==o.p.co||rank(r.p)<=rank(o.p))continue;
-    if(regAdd(r.code)){await recheck();if(has(r.p,C.app))toast(t('renewT',thD(r.p.exp)))}}catch(e){}}}
+    if(regAdd(r.code)){await recheck();if(has(r.p,C.app)&&!r.p.od)toast(t('renewT',thD(r.p.exp)))}}catch(e){}}}
 
 function start(){UI=true;
   document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-penum-lic]');if(!b)return;const d=b.closest('details');if(d)d.open=false;openDlg()});
