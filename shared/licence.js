@@ -313,7 +313,9 @@ function start(){UI=true;
     PL=j;put('penum.plans',s);if(S.st==='none')paintGate()}).catch(()=>{});
   setTimeout(renewals,1500);
   // a program left open for days still gets a renewal: look again when it comes back to the front, at most every 30 minutes
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-(renewals.t||0)>30*60e3)renewals()})}
+  // (5 minutes, and every 15 minutes while open, so a renewal ORIEN presses now arrives soon)
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-(renewals.t||0)>5*60e3)renewals()});
+  setInterval(()=>{if(!document.hidden&&Date.now()-(renewals.t||0)>15*60e3)renewals()},60e3)}
 // another window (PENUM PM, or this program on another screen) added a code or a newer revoked list
 addEventListener('storage',e=>{if(e.key===REG||e.key===USE)recheck();if(e.key==='penum.revoked'){try{REV=JSON.parse(e.newValue||'[]').map(String)}catch(x){}recheck()}});
 document.readyState==='loading'?document.addEventListener('DOMContentLoaded',start):start();
