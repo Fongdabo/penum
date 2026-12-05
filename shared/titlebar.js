@@ -32,7 +32,7 @@ const T={start:['เริ่มต้น','Start'],add:['โครงการ�
   new:['ใหม่','New'],open:['เปิด','Open'],saveas:['บันทึกเป็น','Save as'],print:['พิมพ์','Print'],undo:['ย้อนกลับ','Undo'],redo:['ทำซ้ำ','Redo'],share:['แชร์','Share'],
   ph:['พิมพ์คำค้นหา','Type a keyword'],none:['ไม่พบ ลองคำอื่น','Nothing found, try another word'],srch:['ค้นหา','Search'],
   cart:['ร้านฟอร์มเอกสาร ORIEN','ORIEN form shop'],cartP:['เลือกซื้อแบบฟอร์มเอกสารพร้อมโลโก้บริษัทของคุณ ใช้ได้ทันทีในโปรแกรม','Document forms with your company logo, ready to use in the program'],
-  soon:['เร็ว ๆ นี้','Coming soon'],co:['บริษัท','Company'],menu:['เมนูโปรแกรม','Program menu'],tabs:['แท็บชื่องาน','Project tabs']};
+  soon:['เร็ว ๆ นี้','Coming soon'],co:['บริษัท','Company'],pick:['เลือกบริษัท','Choose a company'],notIn:['รหัสยังไม่รวม {0}','code does not include {0}'],addCo:['เพิ่มบริษัท / ใส่รหัสเปิดใช้งาน…','Add a company / enter a code…'],menu:['เมนูโปรแกรม','Program menu'],tabs:['แท็บชื่องาน','Project tabs']};
 const t=(k,...a)=>(T[k]?T[k][EN()?1:0]:k).replace(/\{(\d)\}/g,(m,i)=>a[i]);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)+'.'+s.length.toString(36)};
@@ -60,7 +60,9 @@ function load(){try{const o=JSON.parse(localStorage.getItem(C.key)||'null');if(o
 function store(){try{localStorage.setItem(C.key,JSON.stringify(S))}catch(e){}}
 const cur=()=>{try{return C.tabs.cur()||''}catch(e){return ''}};
 function ids(){const c=cur();let L=S.o.filter(id=>{try{return id===c||C.tabs.has(id)}catch(e){return true}});if(c&&!L.includes(c))L.push(c);
-  if(L.length!==S.o.length||L.some((x,i)=>x!==S.o[i])){const gone=S.o.filter(x=>!L.includes(x));for(const x of gone){delete S.b[x];delete S.d[x];delete S.n[x]}S.o=L;store()}return L.slice()}
+  if(L.length!==S.o.length||L.some((x,i)=>x!==S.o[i])){const gone=S.o.filter(x=>!L.includes(x));for(const x of gone){delete S.b[x];delete S.d[x];delete S.n[x]}S.o=L;store()}
+  // tabs.show(id): MEP and BIM keep each company's work apart, so another company's tabs stay open but are not shown (or closed) here
+  const sh=C.tabs.show;return sh?L.filter(id=>{try{return sh(id)!==false}catch(e){return true}}):L.slice()}
 function nameOf(id){let n='';try{n=String(C.tabs.name(id)||'').trim()}catch(e){}if(n&&S.n[id]!==n){S.n[id]=n;store()}return n||S.n[id]||'—'}
 function use(id){if(!id)return;if(!S.o.includes(id)){S.o.push(id);store()}refresh()}
 function forget(id){const i=S.o.indexOf(id);if(i>=0)S.o.splice(i,1);delete S.b[id];delete S.d[id];delete S.n[id];store();refresh()}
@@ -122,6 +124,8 @@ function build(){const w=document.createElement('div');w.className='ptbw';w.id='
   if(C.titleNode)w.querySelector('.ptb-tt').appendChild(C.titleNode);
   w.querySelector('.ptb-logo').addEventListener('click',e=>{const L=(C.menu?C.menu():[]).slice();if(C.ver)L.push('-',{html:`<small>${esc(C.ver)}</small>`});pop(e.currentTarget,L,'ptb-lm')});
   w.querySelector('.ptb-tt').addEventListener('click',()=>{if(C.titleClick)C.titleClick()});
+  w.querySelector('.ptb-co').addEventListener('click',e=>coPick(e.currentTarget));
+  w.querySelector('.ptb-co').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();coPick(e.currentTarget)}});
   w.querySelector('.ptb-cart').addEventListener('click',e=>C.cart?(popClose(),C.cart()):pop(e.currentTarget,[{html:`<b>${esc(t('cart'))}</b><span class="ptb-soon">${esc(t('soon'))}</span><p>${esc(t('cartP'))}</p>`}],'ptb-cp'));
   w.querySelector('.pdt-add').addEventListener('click',()=>{popClose();C.tabs.add()});
   w.querySelector('.pdt-m').addEventListener('click',e=>{const c=cur(),st=C.tabs.start(),L=ids();
@@ -164,12 +168,19 @@ function focusSearch(){const i=W&&W.querySelector('.ptb-si');if(!i||!i.offsetPar
 // this device ('penum.company'), else the company on the licence code
 function coName(){let n='';try{if(C.company)n=String(C.company()||'').trim()}catch(e){}
   // a company picked with "ใช้บริษัทนี้" in MEP/BIM's licence window is the one shown there, before PENUM PM's
-  if(!n)try{const s=window.penumLic&&window.penumLic.state();if(s&&s.picked)n=String(s.co||'').trim()}catch(e){}
+  if(!n)try{const s=window.penumLic&&window.penumLic.state();if(s&&(s.picked||s.many))n=String(s.co||'').trim()}catch(e){}
   if(!n)try{const o=JSON.parse(localStorage.getItem('penum.company')||'null');n=o&&o.name?String(o.name).trim():''}catch(e){}
   if(!n)try{n=String((window.penumLic&&window.penumLic.state().co)||'').trim()}catch(e){}return n}
+// เลือกบริษัท: a click on the company name. PM opens its own list (cfg coPick); MEP and BIM list every company whose code is on
+// this device (shared/licence.js penumLic.list) and switch with use(), the same as ใช้บริษัทนี้ in the licence window
+function coPick(a){if(C.coPick){popClose();try{C.coPick()}catch(e){console.error(e)}return}const L=window.penumLic&&window.penumLic.list?window.penumLic.list():null;if(!L)return;
+  const app=window.penumLic.name||'';
+  pop(a,[{html:`<b>${esc(t('pick'))}</b>`},...L.map(x=>({t:x.co+(x.ok?'':' · '+t('notIn',app)),on:x.use,dis:!x.ok,run:()=>{if(!x.use)window.penumLic.use(x.who)}})),'-',
+    {t:t('addCo'),run:()=>window.penumLic.open()}],'ptb-cop')}
 function title(){if(!W)return;const c=cur(),tn=W.querySelector('.ptb-tn'),st=W.querySelector('.ptb-st'),tt=W.querySelector('.ptb-tt');
   let s='';try{s=C.title?C.title():nameOf(c)}catch(e){}tn.textContent=s;st.hidden=!dirty(c);tt.title=(C.titleTip?C.titleTip():s)+(dirty(c)?' · '+dirtyT(c):'');
-  const co=coName(),ce=W.querySelector('.ptb-co');ce.hidden=!co;ce.querySelector('.ptb-cn').textContent=co;ce.title=t('co')+': '+co;
+  const co=coName(),ce=W.querySelector('.ptb-co');ce.hidden=!co;ce.querySelector('.ptb-cn').textContent=co;const pk=!!(C.coPick||window.penumLic&&window.penumLic.list);ce.classList.toggle('ptb-cok',pk);ce.title=t('co')+': '+co+(pk?' · '+t('pick'):'');
+  if(pk){ce.setAttribute('role','button');ce.tabIndex=0}
   try{if(C.appName)document.title=(s?s+(dirty(c)?'*':'')+' – ':'')+(C.appName||'PENUM')}catch(e){}}
 function refresh(){if(!W)return;const L=ids(),c=cur(),st=C.tabs.start(),s=W.querySelector('.pdt-s'),sl=s.scrollLeft;
   s.innerHTML=`<button type="button" class="pdt-t pdt-st${st?' on':''}" role="tab" aria-selected="${st}">${esc(t('start'))}</button>`+L.map(id=>{const on=!st&&id===c,d=dirty(id),n=nameOf(id);
@@ -189,7 +200,7 @@ function mount(cfg){if(W)return W;C=cfg;load();W=build();document.documentElemen
   document.addEventListener('keydown',e=>{if(e.key!=='/'||e.ctrlKey||e.metaKey||e.altKey)return;const x=e.target;if(x&&(x.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(x.tagName)))return;
     if(document.querySelector('dialog[open]'))return;if(focusSearch()){e.preventDefault();e.stopImmediatePropagation()}},true);
   addEventListener('storage',e=>{if(e.key==='penum.company')title()});
-  addEventListener('penumlic',()=>title());          // ใช้บริษัทนี้ in the licence window          // PENUM PM changed the company in another window
+  addEventListener('penumlic',()=>setTimeout(refresh,0));          // ใช้บริษัทนี้ in the licence window          // PENUM PM changed the company in another window
   setTimeout(()=>{refresh();height()},0);return W}
 
 const CSS=`
@@ -227,6 +238,7 @@ const CSS=`
 .ptb-a .ptb-bx .flag{width:18px!important;height:18px!important;flex:none}
 .ptb-pop>button i .flag{width:18px;height:18px}
 .ptb-co{display:flex;align-items:center;gap:5px;max-width:240px;min-width:0;padding:0 4px 0 2px;color:var(--tb-mut);font-size:12.5px;white-space:nowrap;cursor:default}.ptb-co[hidden]{display:none}
+.ptb-co.ptb-cok{cursor:pointer;border-radius:8px}.ptb-co.ptb-cok:hover{background:rgba(127,127,127,.14);color:inherit}.ptb-co.ptb-cok::after{content:"▾";font-size:10px;opacity:.7}
 .ptb-co svg{flex:none;width:16px;height:16px}.ptb-cn{overflow:hidden;text-overflow:ellipsis}
 .ptb-cart{position:relative;display:grid;place-items:center;width:32px;height:30px;border:none;border-radius:8px;background:none;color:var(--tb-ink)}.ptb-cart:hover{background:var(--tb-hov)}
 .pdt{display:flex;align-items:flex-end;gap:2px;height:34px;padding:0 6px;background:var(--tb-bg2);border-bottom:1px solid var(--tb-line)}
