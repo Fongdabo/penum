@@ -13,38 +13,46 @@ PAGE = {k['key']: k['page'] for k in KEYS}
 
 # tab -> [(section number, [page keys it covers])]
 TABS = {
- 'co.exec':  [('3-1', []), ('3-2', []), ('3-3', [])],
+ 'co.exec':  [('3-1', []), ('3-2', []), ('3-3', []), ('1-9', [])],
+ 'co.flow':  [('3-4', [])],
+ 'co.feed':  [('3-5', [])],
  'co.mine':  [('3-2', []), ('4-1', []), ('4-2', []), ('4-3', [])],
- 'co.sales': [('5-3', ['co.sales.quote']), ('5-2', ['co.sales.lead']), ('5-1', ['co.sales.cust']), ('6-9', [])],
+ 'co.sales': [('5-3', ['co.sales.quote']), ('5-8', []), ('5-10', []), ('5-11', []), ('5-12', []), ('5-2', ['co.sales.lead']), ('5-1', ['co.sales.cust']), ('6-9', [])],
+ 'co.shop':  [('5-9', []), ('5-8', [])],
+ 'co.tor':   [('5-13', ['co.tor.pj', 'co.tor.ma']), ('5-12', [])],
+ 'co.mtg':   [('5-14', [])],
  'co.tender':[('5-4', ['co.tender.bid', 'co.tender.tf']), ('5-5', ['co.tender.k']), ('6-1', ['co.tender.plib']), ('6-2', []), ('6-3', []),
               ('6-4', []), ('6-5', []), ('6-6', []), ('6-7', []), ('6-8', []), ('6-10', []), ('6-11', [])],
  'co.des':   [('5-6', [])],
  'co.acct':  [('10-1', ['co.acct.ar']), ('10-2', ['co.acct.pc']), ('10-3', ['co.acct.bn']), ('10-4', ['co.acct.ap', 'co.acct.cf']),
-              ('10-5', ['co.acct.vat', 'co.acct.wht']), ('10-7', ['co.acct.xp']), ('10-6', ['co.acct.lg'])],
+              ('10-5', ['co.acct.vat']), ('10-8', ['co.acct.wht']), ('10-9', []), ('10-10', ['co.acct.adoc']), ('10-11', ['co.acct.cbk']),
+              ('11-10', ['co.acct.trv']), ('11-11', ['co.acct.com']), ('10-12', []), ('10-7', ['co.acct.xp']), ('10-6', ['co.acct.lg'])],
  'co.hr':    [('2-5', ['co.hr.staff']), ('11-1', ['co.hr.ts']), ('11-2', ['co.hr.leave']), ('11-3', ['co.hr.ot']),
               ('11-4', ['co.hr.rec', 'co.hr.quit', 'co.hr.hrl']), ('11-5', ['co.hr.pay']), ('11-6', ['co.hr.ben']),
-              ('11-7', ['co.hr.skill', 'co.hr.eval', 'co.hr.prof', 'co.hr.gap', 'co.hr.rev', 'co.hr.band']), ('8-7', ['co.hr.tool'])],
- 'co.svc':   [('9-1', ['co.svc.job']), ('9-2', ['co.svc.con', 'co.svc.eqp'])],
- 'co.org':   [('13-1', ['co.org.chart', 'co.org.flow']), ('13-2', ['co.org.forms', 'co.org.env'])],
- 'co.coset': [('14-1', []), ('2-4', []), ('2-6', []), ('2-7', []), ('2-9', []), ('4-4', []), ('4-5', []), ('16-1', []), ('16-2', [])],
- 'pj.pjall': [('7-1', [])],
+              ('11-7', ['co.hr.skill', 'co.hr.eval', 'co.hr.prof', 'co.hr.gap', 'co.hr.rev', 'co.hr.band']), ('8-7', ['co.hr.tool']),
+              ('11-8', ['co.hr.hrdoc']), ('11-9', []), ('11-10', ['co.hr.trv']), ('11-11', ['co.hr.com'])],
+ 'co.svc':   [('9-1', ['co.svc.job']), ('9-2', ['co.svc.con', 'co.svc.eqp']), ('9-3', []), ('5-12', [])],
+ 'co.org':   [('13-1', ['co.org.chart', 'co.org.flow']), ('13-2', ['co.org.forms', 'co.org.env']), ('13-3', ['co.org.fmreg'])],
+ 'co.coset': [('14-1', []), ('2-4', []), ('2-6', []), ('2-7', []), ('2-9', []), ('4-4', []), ('4-5', []), ('16-1', []), ('16-2', []), ('14-2', []), ('10-12', []), ('16-3', [])],
+ 'co.field': [('15-4', [])],
+ 'pj.pjall': [('7-1', []), ('7-14', [])],
  'pj.dash':  [('7-2', []), ('1-5', [])],
  'pj.sched': [('7-3', ['pj.sched.g']), ('7-4', ['pj.sched.la', 'pj.sched.mp'])],
  'pj.buy':   [('8-1', []), ('8-2', ['pj.buy.boq']), ('8-3', ['pj.buy.pr']), ('8-4', ['pj.buy.po']),
               ('8-5', ['pj.buy.dl']), ('8-6', ['pj.buy.stock']), ('8-7', ['pj.buy.ven'])],
- 'pj.cost':  [('7-5', ['pj.cost.sum', 'pj.cost.sub', 'pj.cost.exp']), ('7-6', ['pj.cost.plan']), ('7-7', ['pj.cost.bill'])],
+ 'pj.cost':  [('7-5', ['pj.cost.sum', 'pj.cost.exp']), ('7-16', ['pj.cost.sub']), ('7-6', ['pj.cost.plan']), ('7-7', ['pj.cost.bill']), ('7-17', [])],
  'pj.site':  [('7-8', ['pj.site.daily']), ('7-9', ['pj.site.rfi', 'pj.site.vo']), ('12-1', ['pj.site.safe']),
               ('12-2', ['pj.site.wp', 'pj.site.inc']), ('15-2', [])],
- 'pj.docs':  [('5-7', ['pj.docs.all', 'pj.docs.mat', 'pj.docs.shop', 'pj.docs.ms', 'pj.docs.calc', 'pj.docs.asb', 'pj.docs.oth'])],
+ 'pj.docs':  [('5-7', ['pj.docs.all', 'pj.docs.mat', 'pj.docs.shop', 'pj.docs.ms', 'pj.docs.calc', 'pj.docs.asb', 'pj.docs.oth']), ('7-15', ['pj.docs.files'])],
  'pj.qa':    [('7-10', ['pj.qa.itp', 'pj.qa.wir', 'pj.qa.ncr'])],
- 'pj.forms': [('7-11', ['pj.forms.dn', 'pj.forms.wo', 'pj.forms.sc', 'pj.forms.ho'])],
+ 'pj.forms': [('7-11', ['pj.forms.dn', 'pj.forms.wo', 'pj.forms.sc', 'pj.forms.ho']), ('7-18', ['pj.forms.stop'])],
  'pj.hand':  [('7-12', ['pj.hand.tc', 'pj.hand.tab', 'pj.hand.punch', 'pj.hand.om', 'pj.hand.war'])],
- 'pj.setup': [('7-13', []), ('5-6', [])],
+ 'pj.setup': [('7-13', []), ('7-14', []), ('5-6', [])],
 }
 # tabs whose clip is a topic clip rather than their own
 VALIAS = {'co.mine': 'chat'}
 # general topics, linked from every page's footer
-GENERAL = [('1-3', 'หาเมนูไม่เจอ ให้ใช้ช่องค้นหา'), ('15-1', 'ติดตั้งบนมือถือ'), ('16-1', 'สำรองข้อมูล'), ('19-1', 'ปัญหาที่พบบ่อย')]
+GENERAL = [('1-9', 'มีอะไรใหม่'), ('1-3', 'หาเมนูไม่เจอ ให้ใช้ช่องค้นหา'), ('15-1', 'ติดตั้งบนมือถือ'), ('16-1', 'สำรองข้อมูล'), ('19-1', 'ปัญหาที่พบบ่อย')]
 
 def block(s, start):
     """Return the balanced <div>…</div> that opens at index start."""
