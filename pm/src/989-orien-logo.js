@@ -23,8 +23,17 @@ async function lgFill(){try{if(DEMOPG||!licOn()||DB.co.logo||licRO())return;cons
   if(!lg||DB.co.logo||DB.co.lic!==cur||DB.co.lgO===lgHash(lg))return;
   DB.co.logo=lg;DB.co.lgO=lgHash(lg);save(true);render();toast('ใส่โลโก้บริษัทจาก ORIEN ให้แล้ว เปลี่ยนได้ที่ ตั้งค่า › ข้อมูลบริษัท')}catch(e){}}
 if(!DEMOPG){setTimeout(lgFill,6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(lgFill,3000)})}
-// เลือกบริษัท: another company on this device with no logo yet shows ORIEN's (its own data gets it when it is opened)
-{const f=ACT.coPick;ACT.coPick=function(){const x=f.apply(this,arguments);
-  document.querySelectorAll('#dlg .co-l button[data-k]').forEach(b=>{const m=b.querySelector('.mark'),c=m&&coPeek(b.dataset.k);if(!c||!c.lic)return;
+// เลือกบริษัท: another company on this device with no logo yet shows ORIEN's (its own data gets it when it is opened).
+// 4.99.141 the same company in two sets (its link opened twice) looked identical: each row now says what it holds and
+// "ชุดซ้ำ" marks a company that is in more than one set, so the empty one can be removed with นำบริษัทนี้ออกจากเครื่องนี้.
+const coSlotData=sl=>{if(sl===COSLOT)return DB;try{return JSON.parse(localStorage.getItem('penum.pm.v1'+(sl?'.c'+sl:''))||'null')}catch(e){return null}};
+function coSlotTxt(d){const C=d&&d.co||{},L=a=>Array.isArray(a)?a.length:0,np=d&&d.projects?Object.values(d.projects).filter(p=>p&&((p.boq&&p.boq.items||[]).length||(p.tasks||[]).length||(p.info&&p.info.client))).length:0;
+  const t=[`โครงการ ${np}`,`ลูกค้า ${L(C.customers)}`,`ใบเสนอราคา ${L(C.quotes)}`,`พนักงาน ${L(C.staff)}`];if(C.setupAt)t.push('ตั้งค่าเมื่อ '+String(C.setupAt).slice(0,10));return t.join(' · ')}
+{const f=ACT.coPick;ACT.coPick=function(){const x=f.apply(this,arguments);const B=[...document.querySelectorAll('#dlg .co-l button[data-k]')],who={};
+  B.forEach(b=>{const c=coPeek(b.dataset.k),p=c&&c.lic&&licPeek(licNorm(c.lic));b._who=p&&p.id?coBase(p.id):'';if(b._who)who[b._who]=(who[b._who]||0)+1});
+  B.forEach(b=>{const sm=b.querySelector('small');if(sm){sm.insertAdjacentHTML('beforeend',`<br><span style="opacity:.8">${esc(coSlotTxt(coSlotData(b.dataset.k)))}</span>`);
+      if(b._who&&who[b._who]>1)sm.insertAdjacentHTML('afterbegin','<span class="pill warn" style="margin-right:6px">ชุดซ้ำ</span>')}
+    const m=b.querySelector('.mark'),c=m&&coPeek(b.dataset.k);if(!c||!c.lic)return;
     lgOrien(c.lic).then(lg=>{if(lg&&m.isConnected){const i=document.createElement('img');i.src=lg;i.alt='';m.replaceWith(i)}}).catch(()=>{})});
+  if(Object.values(who).some(n=>n>1))document.querySelector('#dlg .co-l').insertAdjacentHTML('afterend','<p class="hint"><b>ชุดซ้ำ</b> = บริษัทเดียวกันถูกเปิดไว้ 2 ชุดในเครื่องนี้ (มักเกิดจากกดลิงก์เปิดใช้งานซ้ำ) ดูตัวเลขใต้ชื่อว่าชุดไหนมีข้อมูล สลับไปชุดที่ไม่ใช้ แล้วกด “นำบริษัทนี้ออกจากเครื่องนี้”</p>');
   return x}}
