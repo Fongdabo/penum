@@ -1,0 +1,30 @@
+/* ---------- 4.99.140 โลโก้บริษัทจาก ORIEN: the logo ORIEN keeps for a customer fills this company's logo when it has none ----------
+   User 2026-12-05: a company registered in ORIEN with a logo showed only "P" in เลือกบริษัท. The code carries no logo (it
+   would make the link far too long), so ORIEN ฝ่ายขาย sends the logo to its Supabase beside the renewals (penum_lic_put,
+   sales/index.html lgSweep), encrypted with each of the customer's codes and cut into pieces of at most 8000 characters:
+   row k = first 12 bytes of sha256('g' + piece + '.' + code), key sha256('lk' + code), iv in the first piece.
+   A logo the company set itself is never replaced, and one it removed is not brought back (DB.co.lgO remembers the logo
+   that came from ORIEN). Companies already activated get theirs the next time PM opens online. */
+const LGOK=/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+const lgHash=s=>{let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return s.length+'.'+(h>>>0).toString(36)};
+const LGC={};
+async function lgOrien(code){code=licNorm(code);const sb=typeof SBCFG==='object'&&SBCFG&&SBCFG.url&&SBCFG.key?SBCFG:null;if(!code||!sb)return null;
+  if(LGC[code])return LGC[code];const o=await licCheck(code);if(!o.p)return null;
+  const hex=u=>[...u.slice(0,12)].map(b=>b.toString(16).padStart(2,'0')).join(''),K=[];for(let i=0;i<30;i++)K.push(hex(await sha('g'+i+'.'+code)));
+  let j=null;try{const r=await fetch(sb.url+'/rest/v1/rpc/penum_lic_get',{method:'POST',cache:'no-store',headers:{apikey:sb.key,'Content-Type':'application/json'},body:JSON.stringify({p_k:K})});j=r.ok?await r.json():null}catch(e){}
+  if(!j)return null;// offline or a failed call: ask again later
+  const P=[];for(const k of K){if(!j[k])break;P.push(j[k])}let lg=null;
+  if(P.length){const key=await crypto.subtle.importKey('raw',await sha('lk'+code),'AES-GCM',false,['decrypt']);
+    // pieces left over from an earlier, longer logo may follow: the shortest run that opens is the logo
+    for(let n=1;n<=P.length&&!lg;n++){try{const x=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:licB64(P[0].iv)},key,licB64(P.slice(0,n).map(p=>p.ct).join('')))));
+      if(x&&LGOK.test(x.logo||''))lg=x.logo}catch(e){}}}
+  if(lg)LGC[code]=lg;return lg}
+async function lgFill(){try{if(DEMOPG||!licOn()||DB.co.logo||licRO())return;const cur=DB.co.lic,lg=await lgOrien(cur);
+  if(!lg||DB.co.logo||DB.co.lic!==cur||DB.co.lgO===lgHash(lg))return;
+  DB.co.logo=lg;DB.co.lgO=lgHash(lg);save(true);render();toast('ใส่โลโก้บริษัทจาก ORIEN ให้แล้ว เปลี่ยนได้ที่ ตั้งค่า › ข้อมูลบริษัท')}catch(e){}}
+if(!DEMOPG){setTimeout(lgFill,6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(lgFill,3000)})}
+// เลือกบริษัท: another company on this device with no logo yet shows ORIEN's (its own data gets it when it is opened)
+{const f=ACT.coPick;ACT.coPick=function(){const x=f.apply(this,arguments);
+  document.querySelectorAll('#dlg .co-l button[data-k]').forEach(b=>{const m=b.querySelector('.mark'),c=m&&coPeek(b.dataset.k);if(!c||!c.lic)return;
+    lgOrien(c.lic).then(lg=>{if(lg&&m.isConnected){const i=document.createElement('img');i.src=lg;i.alt='';m.replaceWith(i)}}).catch(()=>{})});
+  return x}}

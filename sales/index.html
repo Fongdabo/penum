@@ -1572,6 +1572,24 @@ function arLog(c,k,txt){DB.arlog=DB.arlog||[];DB.arlog.push({at:today(),ts:Date.
 async function arPub(c){const x=await licEntries(c);if(!x){c.arPend=0;return true}if(!DB.set.fbcode){c.arPend=1;return false}
   try{await fbRpc('penum_lic_put',{p_code:DB.set.fbcode,p_e:x.e});x.nw.pub=today();c.arPend=0;c.sent=today()+' ส่งรหัสอัตโนมัติ';return true}catch(e){c.arPend=1;return false}}
 async function arIssue(c,kind){await issue(c);const l=newestLic(c);l.ar=kind;return l}
+/* ---- โลโก้ลูกค้าไปถึง PENUM PM: the logo kept for a customer (c.logo) goes to ORIEN's Supabase beside the renewals
+   (penum_lic_put), encrypted for each of the customer's last 3 codes and cut into pieces, because a row holds at most 8000
+   characters. PENUM PM looks it up with the code it holds and fills its company logo only when the company has none
+   (pm/src/989-orien-logo.js). c.lgPub remembers what was sent, so a logo goes again only when it or the codes change. ---- */
+const lgSig=c=>{const s=c.logo||'';let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return s.length+'.'+(h>>>0).toString(36)+'.'+(c.lics||[]).filter(l=>l.code).map(l=>l.no||l.id).join(',')};
+async function lgEntries(c){const L=(c.lics||[]).filter(l=>l.code).slice(-3);if(!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(c.logo||'')||!L.length)return null;
+  const sha=async t=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t))),hex=u=>[...u.slice(0,12)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  const pt=new TextEncoder().encode(JSON.stringify({v:1,logo:c.logo})),e={};
+  for(const l of L){const k=await crypto.subtle.importKey('raw',await sha('lk'+l.code),'AES-GCM',false,['encrypt']),iv=crypto.getRandomValues(new Uint8Array(12));
+    const ct=b64u(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,pt))),n=Math.ceil(ct.length/7800),sz=Math.ceil(ct.length/n);if(n>30)return null;
+    for(let i=0;i<n;i++)e[hex(await sha('g'+i+'.'+l.code))]={iv:b64u(i?crypto.getRandomValues(new Uint8Array(12)):iv),ct:ct.slice(i*sz,(i+1)*sz)}}
+  return e}
+let LGBUSY=0;
+async function lgSweep(){if(LGBUSY||!DB.set.fbcode||!navigator.onLine)return;LGBUSY=1;
+  try{for(const c of DB.cust){if(!c.logo||!(c.lics||[]).some(l=>l.code))continue;const s=lgSig(c);if(c.lgPub===s)continue;
+    const e=await lgEntries(c);if(e){try{await fbRpc('penum_lic_put',{p_code:DB.set.fbcode,p_e:e})}catch(err){break}}c.lgPub=s;save()}}
+  finally{LGBUSY=0}}
+setTimeout(lgSweep,3000);setInterval(lgSweep,60e3);
 // one period on from the current end date: a new code (same customer code) sent to the customer's programs, and the invoice
 // unless the customer uses PENUM free. Used on the date (arRun) and by ต่ออายุให้ตอนนี้ in the switch window.
 async function arRenew(c,mm){const m=mm||arM(c),from=days(c.exp)<-7?today():c.exp;c.exp=addMo(from,m);
