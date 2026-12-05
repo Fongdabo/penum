@@ -37,3 +37,6 @@ function coSlotTxt(d){const C=d&&d.co||{},L=a=>Array.isArray(a)?a.length:0,np=d&
     lgOrien(c.lic).then(lg=>{if(lg&&m.isConnected){const i=document.createElement('img');i.src=lg;i.alt='';m.replaceWith(i)}}).catch(()=>{})});
   if(Object.values(who).some(n=>n>1))document.querySelector('#dlg .co-l').insertAdjacentHTML('afterend','<p class="hint"><b>ชุดซ้ำ</b> = บริษัทเดียวกันถูกเปิดไว้ 2 ชุดในเครื่องนี้ (มักเกิดจากกดลิงก์เปิดใช้งานซ้ำ) ดูตัวเลขใต้ชื่อว่าชุดไหนมีข้อมูล สลับไปชุดที่ไม่ใช้ แล้วกด “นำบริษัทนี้ออกจากเครื่องนี้”</p>');
   return x}}
+// 4.99.142 PENUM MEP and BIM pick a company from the codes kept on this device: PM puts there the code of every company it
+// keeps here, not only the one open, so each can be picked there
+if(!DEMOPG)setTimeout(()=>{try{for(const sl of coSlots()){const c=coPeek(sl);if(c&&c.lic)licDevAdd(c.lic)}}catch(e){}},2500);

@@ -324,6 +324,12 @@ document.readyState==='loading'?document.addEventListener('DOMContentLoaded',sta
 {let fb;const add=()=>S.p?{company:S.p.co,lic:S.p.sn||base(S.p.id)}:{};
   try{Object.defineProperty(window,'penumFB',{configurable:true,enumerable:true,get:()=>fb,set(v){if(v&&typeof v.init==='function'&&!v.__plk){const f=v.init;
     v.init=function(o){o=Object.assign({},o);const g=o.info;o.info=()=>{let x={};try{x=(g&&g())||{}}catch(e){}return Object.assign(add(),x)};return f.call(this,o)};v.__plk=1}fb=v}})}catch(e){}}
-window.penumLic={state:()=>({st:S.st,real:S.real,why:S.why,free:FREE,co:S.p&&S.p.co,exp:S.p&&S.p.exp,ap:S.p?apOf(S.p):[],code:S.code||'',cid:S.p?who(S.p):'',home:S.home||'',picked:!!S.picked}),open:openDlg,check:recheck,
-  has:covers,upsell,ask:openAsk};          // the other programs: whether this device opens one, the hint about one it does not, its request dialog
+// เลือกบริษัท from the company name in the title bar (shared/titlebar.js): every company whose code is on this device, the
+// newest code each; ok = its code opens this program and is in date, so it can be picked (the same as ใช้บริษัทนี้ above)
+function list(){const by={};for(const x of all()){if(!x.p)continue;const w=who(x.p);if(!by[w]||rank(x.p)>rank(by[w].p))by[w]=x}
+  const cur=S.p?who(S.p):'';return Object.keys(by).map(w=>{const p=by[w].p,v=VER[norm(by[w].code)];return {who:w,co:p.co,exp:p.exp,ap:apOf(p),use:w===cur,
+    ok:has(p,C.app)&&!revoked(p)&&diffD(today(),p.exp)>=-GRACE&&!(v&&!v.ok)}}).sort((a,b)=>(b.use-a.use)||String(a.co).localeCompare(String(b.co),'th'))}
+async function use(w){const L=list(),x=L.find(y=>y.who===w);if(!x||!x.ok)return false;put(USE,w);await recheck();if(S.p)toast(t('useT',S.p.co));return true}
+window.penumLic={state:()=>({st:S.st,real:S.real,why:S.why,free:FREE,co:S.p&&S.p.co,exp:S.p&&S.p.exp,ap:S.p?apOf(S.p):[],code:S.code||'',cid:S.p?who(S.p):'',home:S.home||'',picked:!!S.picked,many:!!S.many}),open:openDlg,check:recheck,
+  has:covers,upsell,ask:openAsk,list,use,app:C.app,name:C.name};          // the other programs: whether this device opens one, the hint about one it does not, its request dialog
 })();
