@@ -60,7 +60,9 @@ function load(){try{const o=JSON.parse(localStorage.getItem(C.key)||'null');if(o
 function store(){try{localStorage.setItem(C.key,JSON.stringify(S))}catch(e){}}
 const cur=()=>{try{return C.tabs.cur()||''}catch(e){return ''}};
 function ids(){const c=cur();let L=S.o.filter(id=>{try{return id===c||C.tabs.has(id)}catch(e){return true}});if(c&&!L.includes(c))L.push(c);
-  if(L.length!==S.o.length||L.some((x,i)=>x!==S.o[i])){const gone=S.o.filter(x=>!L.includes(x));for(const x of gone){delete S.b[x];delete S.d[x];delete S.n[x]}S.o=L;store()}return L.slice()}
+  if(L.length!==S.o.length||L.some((x,i)=>x!==S.o[i])){const gone=S.o.filter(x=>!L.includes(x));for(const x of gone){delete S.b[x];delete S.d[x];delete S.n[x]}S.o=L;store()}
+  // tabs.show(id): MEP and BIM keep each company's work apart, so another company's tabs stay open but are not shown (or closed) here
+  const sh=C.tabs.show;return sh?L.filter(id=>{try{return sh(id)!==false}catch(e){return true}}):L.slice()}
 function nameOf(id){let n='';try{n=String(C.tabs.name(id)||'').trim()}catch(e){}if(n&&S.n[id]!==n){S.n[id]=n;store()}return n||S.n[id]||'—'}
 function use(id){if(!id)return;if(!S.o.includes(id)){S.o.push(id);store()}refresh()}
 function forget(id){const i=S.o.indexOf(id);if(i>=0)S.o.splice(i,1);delete S.b[id];delete S.d[id];delete S.n[id];store();refresh()}
@@ -198,7 +200,7 @@ function mount(cfg){if(W)return W;C=cfg;load();W=build();document.documentElemen
   document.addEventListener('keydown',e=>{if(e.key!=='/'||e.ctrlKey||e.metaKey||e.altKey)return;const x=e.target;if(x&&(x.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(x.tagName)))return;
     if(document.querySelector('dialog[open]'))return;if(focusSearch()){e.preventDefault();e.stopImmediatePropagation()}},true);
   addEventListener('storage',e=>{if(e.key==='penum.company')title()});
-  addEventListener('penumlic',()=>title());          // ใช้บริษัทนี้ in the licence window          // PENUM PM changed the company in another window
+  addEventListener('penumlic',()=>setTimeout(refresh,0));          // ใช้บริษัทนี้ in the licence window          // PENUM PM changed the company in another window
   setTimeout(()=>{refresh();height()},0);return W}
 
 const CSS=`
