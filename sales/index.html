@@ -1562,7 +1562,9 @@ const arM=c=>AR_M.includes(+(c.auto&&c.auto.m))?+c.auto.m:12;
 const addMo=(d,m)=>{const x=new Date(d+'T00:00:00Z'),day=x.getUTCDate();x.setUTCDate(1);x.setUTCMonth(x.getUTCMonth()+m);
   const last=new Date(Date.UTC(x.getUTCFullYear(),x.getUTCMonth()+1,0)).getUTCDate();x.setUTCDate(Math.min(day,last));return x.toISOString().slice(0,10)};
 // a customer this can renew: has a code that is not cancelled, a paid package
-const arCan=c=>{const l=newestLic(c);return !!l&&!isRev(l)&&!l.rev&&c.pl!=='pilot'&&+c.price>0};
+// free customers (ทดลองใช้ฟรี or 0 baht) renew too, with no invoice and so no lock
+const arCan=c=>{const l=newestLic(c);return !!l&&!isRev(l)&&!l.rev};
+const arFree=c=>c.pl==='pilot'||!(+c.price>0);
 const arDocs=c=>DB.docs.filter(d=>d.ar&&d.cid===c.id&&d.k==='inv');
 const arNext=c=>{const t=addD(c.exp,-arSet().lead);return t<today()?today():t};
 function arLog(c,k,txt){DB.arlog=DB.arlog||[];DB.arlog.push({at:today(),ts:Date.now(),cid:c.id,co:c.co,k,txt});if(DB.arlog.length>200)DB.arlog.splice(0,DB.arlog.length-200)}
@@ -1590,6 +1592,7 @@ async function arRun(force){if(AR_BUSY||!PRI||!arHere())return;if(!force&&Date.n
       // the next period
       if(days(c.exp)<=S.lead){const m=arM(c),from=days(c.exp)<-7?today():c.exp;c.exp=addMo(from,m);
         const l=await arIssue(c,'renew'),ok=await arPub(c);
+        if(arFree(c)){arLog(c,'renew',`ต่ออายุ ${m} เดือน ถึง ${thD(c.exp)} · ใช้ฟรี ไม่ออกใบแจ้งหนี้${ok?'':' · ยังส่งรหัสให้ลูกค้าไม่ได้'}`);done.push('ต่ออายุ '+c.co+' ถึง '+thD(c.exp));continue}
         const inv={id:uid(),k:'inv',no:nextNo('inv',today()),date:today(),cid:c.id,to:toOf(c),items:[rentItem(c,l,from)],disc:0,vat:vatOn(),wht:whtDef(c),
           note:`ต่ออายุอัตโนมัติ ${m} เดือน ใช้ได้ถึง ${thDL(c.exp)}`,valid:30,due:addD(today(),+DB.set.dueDays||7),st:'due',ref:'',src:'',lic:lk(l),pay:null,made:today(),ar:1,arFrom:from,arExp:c.exp};
         DB.docs.push(inv);arLog(c,'renew',`ต่ออายุ ${m} เดือน ถึง ${thD(c.exp)} · ใบแจ้งหนี้ ${inv.no} ${m2(amt(inv).net)} บาท${ok?'':' · ยังส่งรหัสให้ลูกค้าไม่ได้'}`);
@@ -1602,13 +1605,13 @@ async function arRun(force){if(AR_BUSY||!PRI||!arHere())return;if(!force&&Date.n
 function arForm(c){const S=arSet(),on=!!c.auto,ok=arCan(c),m=arM(c);
   $('#dlgT').textContent='ต่ออายุอัตโนมัติ: '+c.co;
   const tot=m=>{const v=(+c.price||0)*m;return baht(vatOn()?Math.round(v*1.07):v)};
-  $('#dlgB').innerHTML=(ok?'':`<p style="margin:0;color:var(--bad);font-weight:600">${(c.lics||[]).length?c.pl==='pilot'||!(+c.price>0)?'ลูกค้ารายนี้ใช้ฟรีหรือราคา 0 บาท ต่ออายุอัตโนมัติไม่ได้ ตั้งแพ็กเกจที่มีราคาก่อน (ปุ่ม ต่ออายุ)':'รหัสล่าสุดถูกยกเลิก ต่ออายุอัตโนมัติไม่ได้':'ยังไม่ได้ออกรหัสให้ลูกค้ารายนี้'}</p>`)+
+  $('#dlgB').innerHTML=(ok?'':`<p style="margin:0;color:var(--bad);font-weight:600">${(c.lics||[]).length?'รหัสล่าสุดถูกยกเลิก ต่ออายุอัตโนมัติไม่ได้':'ยังไม่ได้ออกรหัสให้ลูกค้ารายนี้'}</p>`)+
   `<label class="ck"><input type="checkbox" id="arOn"${on?' checked':''}${ok?'':' disabled'}> เปิดต่ออายุอัตโนมัติให้ ${esc(c.co)}</label>
-  <div class="g"><label>ต่อครั้งละ<select id="arM"${ok?'':' disabled'}>${AR_M.map(x=>`<option value="${x}"${x===m?' selected':''}>${x===12?'1 ปี':x+' เดือน'} (${tot(x)} บาท${vatOn()?' รวม VAT':''})</option>`).join('')}</select></label>
+  <div class="g"><label>ต่อครั้งละ<select id="arM"${ok?'':' disabled'}>${AR_M.map(x=>`<option value="${x}"${x===m?' selected':''}>${x===12?'1 ปี':x+' เดือน'}${arFree(c)?'':` (${tot(x)} บาท${vatOn()?' รวม VAT':''})`}</option>`).join('')}</select></label>
   <div><span class="mut">รอบถัดไป</span><br><b>${thD(arNext(c))}</b> <span class="mut">(หมดอายุ ${thD(c.exp)})</span></div></div>
   <ol style="margin:0;padding-left:20px;line-height:1.8;font-size:14px"><li>${S.lead?`${S.lead} วันก่อนหมดอายุ`:'วันที่หมดอายุ'} ORIEN ออกรหัสใหม่ต่ออายุให้เอง แล้วส่งให้ลูกค้าอัตโนมัติ ลูกค้าไม่ต้องใส่รหัส</li>
-  <li>ออกใบแจ้งหนี้ค่าเช่ารอบนั้นให้ทันที ครบกำหนดชำระ ${esc(DB.set.dueDays||7)} วัน แล้วขึ้นใน <b>ภาพรวม › ต้องทำ</b> ให้กดส่งอีเมลถึงลูกค้า</li>
-  <li>ถ้าเกินกำหนดชำระ ${S.lock} วัน ระบบล็อกโปรแกรมของลูกค้าเอง (เปิดดูและพิมพ์ได้ แก้ไขไม่ได้ ข้อมูลไม่หาย) พอกด <b>รับเงิน</b> ที่ใบแจ้งหนี้นั้น ระบบปลดล็อกให้เอง</li>
+  ${arFree(c)?'<li>ลูกค้ารายนี้ใช้ฟรี (หรือราคา 0 บาท) จึง<b>ไม่ออกใบแจ้งหนี้</b> และไม่ล็อก ต่ออายุให้อย่างเดียว</li>':`<li>ออกใบแจ้งหนี้ค่าเช่ารอบนั้นให้ทันที ครบกำหนดชำระ ${esc(DB.set.dueDays||7)} วัน แล้วขึ้นใน <b>ภาพรวม › ต้องทำ</b> ให้กดส่งอีเมลถึงลูกค้า</li>
+  <li>ถ้าเกินกำหนดชำระ ${S.lock} วัน ระบบล็อกโปรแกรมของลูกค้าเอง (เปิดดูและพิมพ์ได้ แก้ไขไม่ได้ ข้อมูลไม่หาย) พอกด <b>รับเงิน</b> ที่ใบแจ้งหนี้นั้น ระบบปลดล็อกให้เอง</li>`}
   <li>ลูกค้าทุกรายมีรายการ <b>เตือนก่อนหมดอายุ 30 และ 7 วัน</b> ใน ต้องทำ พร้อมอีเมลที่เขียนไว้ให้</li></ol>
   <p class="mut" style="margin:0">ระบบทำงานตอนเปิดโปรแกรม ORIEN ${DB.set.arDev&&!arHere()?'บน<b>เครื่องที่ตั้งไว้</b> (ไม่ใช่เครื่องนี้ เปลี่ยนได้ที่ ตั้งค่า › ต่ออายุอัตโนมัติ)':'บนเครื่องนี้'} เปิดอย่างน้อยสัปดาห์ละครั้ง ลูกค้ายังมีช่วงผ่อนผัน 7 วันหลังหมดอายุ
   · ปรับจำนวนวันได้ที่ ตั้งค่า › ต่ออายุอัตโนมัติ${DB.set.fbcode?'':' · <b style="color:var(--bad)">ยังไม่ได้ตั้งค่าส่งให้ลูกค้าอัตโนมัติ</b> (ระบบจะพาไปตั้งค่าครั้งแรกที่ต่ออายุ)'}</p>`;
@@ -1633,7 +1636,7 @@ function arText(c,kind,x){const head=`เรียน ${c.an}\n\n`,T=arTitle(c),
       (DB.set.bank?`\nชำระโดยโอนเข้าบัญชี\n${DB.set.bank}\n`:'')+`\nโอนแล้วรบกวนส่งหลักฐานการโอนกลับมาทางอีเมลนี้หรือ LINE\nถ้าเกินกำหนดชำระ ${arSet().lock} วัน โปรแกรมจะแก้ไขงานไม่ได้ชั่วคราว (เปิดดูและพิมพ์ได้ ข้อมูลไม่หาย) และกลับมาใช้ได้เองเมื่อได้รับชำระ\n\nขอบคุณครับ\n${sig}`}}
   if(c.auto&&arCan(c)){const m=arM(c),nx=addMo(c.exp,m),t=arNext(c);
     return {su:`แจ้งล่วงหน้า: ต่ออายุอัตโนมัติ ${T} ของ ${c.co} วันที่ ${thD(t)}`,body:head+`สิทธิ์ใช้งาน ${T} ของ ${c.co} ครบกำหนดวันที่ ${thDL(c.exp)} (อีก ${d} วัน)\n\n`+
-      `บริษัทของท่านใช้แบบต่ออายุอัตโนมัติ ORIEN จะต่ออายุให้อีก ${m===12?'1 ปี':m+' เดือน'} (ถึง ${thDL(nx)}) ในวันที่ ${thDL(t)} ไม่ต้องใส่รหัสใหม่ และจะส่งใบแจ้งหนี้ ${baht((+c.price||0)*m)} บาท${vatOn()?' (ไม่รวม VAT)':''} ให้ในวันเดียวกัน\n\n`+
+      `บริษัทของท่านใช้แบบต่ออายุอัตโนมัติ ORIEN จะต่ออายุให้อีก ${m===12?'1 ปี':m+' เดือน'} (ถึง ${thDL(nx)}) ในวันที่ ${thDL(t)} ไม่ต้องใส่รหัสใหม่${arFree(c)?' ไม่มีค่าใช้จ่าย':` และจะส่งใบแจ้งหนี้ ${baht((+c.price||0)*m)} บาท${vatOn()?' (ไม่รวม VAT)':''} ให้ในวันเดียวกัน`}\n\n`+
       `ถ้าต้องการหยุด ลด หรือเพิ่มแพ็กเกจ ตอบกลับอีเมลนี้ก่อนวันที่ ${thDL(t)}\n\nขอบคุณที่ใช้ ${T} ครับ\n${sig}`}}
   const pilot=c.pl==='pilot';
   return {su:`${pilot?'ช่วงทดลองใช้':'สิทธิ์ใช้งาน'} ${T} ของ ${c.co} จะสิ้นสุด ${thD(c.exp)} (อีก ${d} วัน)`,body:head+`${pilot?'ช่วงทดลองใช้ฟรี':'สิทธิ์ใช้งาน'} ${T} ของ ${c.co} จะสิ้นสุดวันที่ ${thDL(c.exp)} (อีก ${d} วัน)\n`+
