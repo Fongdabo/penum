@@ -112,8 +112,16 @@ let FREE=false;{let F={};try{F=JSON.parse(get(FIRST)||'{}')||{}}catch(e){}
 // the state: free | ok | warn | grace | ro (expired past the grace days, or revoked) | none (no code for this program)
 let S={st:'wait',real:'',p:null,code:'',why:'',other:[]},UI=false;
 // with several companies' codes on this device, the one picked with "ใช้บริษัทนี้" ('penum.lic.use', shared by MEP and BIM) comes first, else the latest expiry
+// home: the device's first company, whose work from before companies were told apart (no company on it) is. It used to be the code with
+// the latest expiry, so a new customer on a long free trial took over the older work (2026-12-05). Now it is kept once chosen
+// ('penum.lic.home'): PENUM PM's first company on this device, else the code issued first.
+function homeOf(live){const ids=live.map(y=>who(y.p));if(!ids.length)return '';const st=get('penum.lic.home');if(st&&ids.includes(st))return st;let h='';
+  try{const d=JSON.parse(get('penum.pm.v1')||'null'),q=d&&d.co&&d.co.lic?peek(d.co.lic):null;if(q&&ids.includes(who(q)))h=who(q)}catch(e){}
+  if(!h)h=who(live.slice().sort((a,b)=>String(a.p.iat||'9')<String(b.p.iat||'9')?-1:String(a.p.iat||'9')>String(b.p.iat||'9')?1:0)[0].p);
+  if(!st)put('penum.lic.home',h);return h}
 function decide(R){const mine=R.filter(x=>has(x.p,C.app)&&x.sig!==false),live=mine.filter(x=>!revoked(x.p)).sort((a,b)=>a.p.exp<b.p.exp?1:a.p.exp>b.p.exp?-1:0);
-  const home=live[0]?who(live[0].p):'',u=get(USE),ui=u?live.findIndex(y=>who(y.p)===u&&diffD(today(),y.p.exp)>=-GRACE):-1;if(ui>0)live.unshift(live.splice(ui,1)[0]);
+  // nobody picked a company yet: the first company (home), not a newer customer's code that runs longer
+  const home=homeOf(live),u=get(USE),uw=u||home,ui=uw?live.findIndex(y=>who(y.p)===uw&&diffD(today(),y.p.exp)>=-GRACE):-1;if(ui>0)live.unshift(live.splice(ui,1)[0]);
   const x=live[0]||mine[0];let st='none',why=R.some(y=>y.sig===false&&has(y.p,C.app))?'bad':'';
   if(live[0]){const d=diffD(today(),x.p.exp);st=d<-GRACE?'ro':d<0?'grace':d<=WARN?'warn':'ok';why=st==='ro'?'exp':''}else if(x){st='ro';why='rev'}
   return {st:FREE?'free':st,real:st,p:x?x.p:null,code:x?x.code:'',why,home,picked:!!(u&&live[0]&&who(live[0].p)===u),many:new Set(live.map(y=>who(y.p))).size>1,alt:live.filter(y=>who(y.p)!==who(live[0].p)&&diffD(today(),y.p.exp)>=-GRACE).filter((y,i,a)=>a.findIndex(z=>who(z.p)===who(y.p))===i).map(y=>y.p),other:R.filter(y=>!has(y.p,C.app)&&!revoked(y.p)).map(y=>y.p)}}
