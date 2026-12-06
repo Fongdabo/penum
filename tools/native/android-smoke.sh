@@ -14,8 +14,16 @@ flags() { # Chrome reads its switches from this file on emulator images (debug a
 }
 open() { adb shell am start -W -n "$PKG/.$1" >> "$out/am.txt" 2>&1; sleep "${2:-40}"; }
 
+booted() {
+  until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 3; done
+  until adb shell pm path android > /dev/null 2>&1; do sleep 3; done
+  sleep 10
+}
 adb wait-for-device
 adb root > /dev/null 2>&1; sleep 3; adb wait-for-device
+# a Thai tablet, as the people using PENUM have (Chrome then offers no translation either)
+adb shell "setprop persist.sys.locale th-TH; setprop ctl.restart zygote"
+sleep 30; adb wait-for-device; booted
 adb shell am set-debug-app --persistent com.android.chrome
 adb shell dumpsys package com.android.chrome | grep -m2 -E 'versionName|versionCode' > "$out/chrome.txt" 2>&1
 adb shell pm list packages | grep -i -E 'chrome|browser|webview' >> "$out/chrome.txt"
@@ -42,13 +50,10 @@ done
 adb push tools/native/test/sample.penbim /sdcard/Download/sample.penbim > /dev/null 2>&1
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/sample.penbim > /dev/null 2>&1
 sleep 5
-id=$(adb shell content query --uri content://media/external/file --projection _id --where "_display_name=\'sample.penbim\'" 2>/dev/null | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
-echo "media id: ${id:-none}" >> "$out/am.txt"
-if [ -n "$id" ]; then
-  adb shell am start -W -a android.intent.action.VIEW -t application/octet-stream -d "content://media/external/file/$id" \
-    --grant-read-uri-permission -n "$PKG/.BimFile" >> "$out/am.txt" 2>&1
-  sleep 40
-  shot android-file
-fi
+adb shell am start -W -a android.intent.action.VIEW -t application/octet-stream \
+  -d "content://com.android.externalstorage.documents/document/primary%3ADownload%2Fsample.penbim" \
+  --grant-read-uri-permission -n "$PKG/.BimFile" >> "$out/am.txt" 2>&1
+sleep 40
+shot android-file
 adb logcat -d -v brief 2>/dev/null | grep -i -E 'TWA|LauncherActivity|TwaLauncher|penum|chromium|cr_|AndroidRuntime|FATAL' | tail -400 > "$out/logcat.txt"
 ls -la "$out"
