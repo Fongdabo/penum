@@ -20,7 +20,8 @@ const unknown = only.filter(x => !APPS.some(a => a.dir === x));
 if (unknown.length) { console.error('no such app:', unknown.join(', '), '· apps:', APPS.map(a => a.dir).join(', ')); process.exit(1); }
 
 // ปุ่มอัปเดตโปรแกรม: every app page carries shared/update.js and its own {hash, name}; version.json beside it holds the newest
-const UPD = readFileSync(join(SHARED, 'update.js'), 'utf8').replaceAll('</script', '<\\/script');
+// shared/native.js rides along: what the pages do inside PENUM for Android and PENUM for Windows (android/, desktop/)
+const UPD = (readFileSync(join(SHARED, 'update.js'), 'utf8') + '\n' + readFileSync(join(SHARED, 'native.js'), 'utf8')).replaceAll('</script', '<\\/script');
 // รหัสเปิดใช้งาน: apps with "licence" in app.json (MEP, BIM) carry shared/licence.js in <head>, before the app, with their own settings
 const LIC = readFileSync(join(SHARED, 'licence.js'), 'utf8').replaceAll('</script', '<\\/script');
 // รหัสเชื่อมโครงการ: apps with "cloud": true in app.json (MEP, PM, BIM) carry shared/link.js in <head>, to pass a project's data across computers
