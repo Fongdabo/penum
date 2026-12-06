@@ -203,6 +203,18 @@ fn open_program(app: &AppHandle, g: &'static Program, url: Option<Url>) {
     }
 }
 
+/// Only for trying the app out (tools/native/windows-smoke.ps1): with PENUM_DEVTOOLS_PORT set, every page can be looked
+/// into through that DevTools port. Nobody using the app has it set, and then the pages have no DevTools at all.
+fn devtools(b: WebviewWindowBuilder<'_, Wry, AppHandle>) -> WebviewWindowBuilder<'_, Wry, AppHandle> {
+    match std::env::var("PENUM_DEVTOOLS_PORT").ok().and_then(|p| p.parse::<u16>().ok()) {
+        // every window shares one browser, so all of them get the same arguments (wry's own ones and the port)
+        Some(port) => b.devtools(true).additional_browser_args(&format!(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port}"
+        )),
+        None => b.devtools(false),
+    }
+}
+
 /// The parts every window showing a page of the site shares: its own script, where its links and new windows go.
 fn program_window<'a>(app: &'a AppHandle, label: &'a str, url: WebviewUrl) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
     let key: &'static str = program(label).map(|g| g.key).unwrap_or_else(|| {
@@ -210,7 +222,7 @@ fn program_window<'a>(app: &'a AppHandle, label: &'a str, url: WebviewUrl) -> We
         PROGRAMS.iter().find(|g| label.ends_with(&format!("-{}", g.key))).map(|g| g.key).unwrap_or("pm")
     });
     let (nav, pop) = (app.clone(), app.clone());
-    WebviewWindowBuilder::new(app, label, url)
+    devtools(WebviewWindowBuilder::new(app, label, url))
         .initialization_script(site_script(app, key))
         .on_navigation(move |u| navigation(&nav, key, u))
         .on_new_window(move |u, features| new_window(&pop, key, u, features))
@@ -282,7 +294,7 @@ fn open_home(app: &AppHandle) {
         return;
     }
     let nav = app.clone();
-    let mut b = WebviewWindowBuilder::new(app, HOME, WebviewUrl::App("index.html".into()))
+    let mut b = devtools(WebviewWindowBuilder::new(app, HOME, WebviewUrl::App("index.html".into())))
         .title("PENUM")
         .inner_size(900.0, 620.0)
         .min_inner_size(640.0, 480.0)

@@ -72,6 +72,7 @@ shot android-switch-mep
   adb shell dumpsys activity activities | grep -E 'ResumedActivity|\* Task\{|affinity=' | head -30
 } >> "$out/switch.txt"
 adb shell input keyevent KEYCODE_HOME; sleep 2
+grep -E '^(pm goApp mep|mep mark after|pm native):' "$out/switch.txt" | while read -r l; do echo "::notice title=Android program switch::$l"; done
 
 # a .penbim from the device's storage, handed to PENUM BIM the way a file manager does (a content:// address it may read)
 adb push tools/native/test/sample.penbim /sdcard/Download/sample.penbim > /dev/null 2>&1

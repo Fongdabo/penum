@@ -34,9 +34,13 @@ foreach ($l in Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs
   $s = $sh.CreateShortcut($l.FullName); Note "$($l.Name): $($s.TargetPath) $($s.Arguments) icon=$($s.IconLocation)"
 }
 
-# the pages can be asked what they see through WebView2's DevTools port (only in this test)
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
-function Page($app, $js) { Note "$app> $(node tools/native/cdp.mjs 9222 "https://fongdabo.github.io/penum/$app/" $js 2>&1)" }
+# the pages can be asked what they see through a DevTools port, which the app opens only for this (main.rs devtools())
+$env:PENUM_DEVTOOLS_PORT = '9222'
+$answers = New-Object System.Collections.Generic.List[string]
+function Page($app, $js) {
+  $r = (node tools/native/cdp.mjs 9222 "https://fongdabo.github.io/penum/$app/" $js 2>&1 | Out-String).Trim()
+  Note "$app> $r"; $answers.Add("$app> $r")
+}
 
 $exe = Join-Path $dir 'PENUM.exe'
 Start-Process $exe
@@ -67,3 +71,17 @@ Start-Sleep 30; Shot 'windows-file'
 
 Note (Get-Process PENUM -ErrorAction SilentlyContinue | Select-Object Id, MainWindowTitle)
 Note (Get-Content "$env:LOCALAPPDATA\io.github.fongdabo.penum\logs\*.log" -ErrorAction SilentlyContinue | Select-Object -Last 150)
+
+# The verdict: the install itself has to work. What the pages answered is shown on the run (annotations) and in the
+# pictures, for a person to judge; a page check that could not run does not stop a release.
+$bad = @()
+if ($p.ExitCode -ne 0) { $bad += "installer exit code $($p.ExitCode)" }
+if (-not (Test-Path $exe)) { $bad += 'PENUM.exe is not installed' }
+foreach ($n in 'PENUM PM', 'PENUM MEP', 'PENUM BIM') {
+  if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\$n.lnk")) { $bad += "no Start menu icon $n" }
+}
+foreach ($a in $answers) { Write-Output "::notice title=Page answer::$($a -replace '[\r\n]+', ' ')" }
+$log = (Get-Content "$env:LOCALAPPDATA\io.github.fongdabo.penum\logs\*.log" -ErrorAction SilentlyContinue | Select-Object -Last 25) -join ' | '
+Write-Output "::notice title=App log::$log"
+if ($bad.Count) { Write-Output "::error title=PENUM for Windows install::$($bad -join '; ')"; exit 1 }
+exit 0
