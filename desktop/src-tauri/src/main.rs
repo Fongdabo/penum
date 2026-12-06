@@ -296,7 +296,7 @@ fn open_home(app: &AppHandle) {
     let nav = app.clone();
     let mut b = devtools(WebviewWindowBuilder::new(app, HOME, WebviewUrl::App("index.html".into())))
         .title("PENUM")
-        .inner_size(900.0, 620.0)
+        .inner_size(900.0, 720.0)
         .min_inner_size(640.0, 480.0)
         .center()
         .background_color(Color(0xF2, 0xF5, 0xF4, 255))

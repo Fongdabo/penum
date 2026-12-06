@@ -68,6 +68,7 @@ $f = Join-Path $env:TEMP 'sample.penbim'
 Copy-Item tools/native/test/sample.penbim $f
 Start-Process $f
 Start-Sleep 30; Shot 'windows-file'
+Page 'bim' 'JSON.stringify({launch: typeof BS !== "undefined" ? BS.launch || 0 : null, title: document.title, link: window.__penumShell && window.__penumShell.link})'
 
 Note (Get-Process PENUM -ErrorAction SilentlyContinue | Select-Object Id, MainWindowTitle)
 Note (Get-Content "$env:LOCALAPPDATA\io.github.fongdabo.penum\logs\*.log" -ErrorAction SilentlyContinue | Select-Object -Last 150)

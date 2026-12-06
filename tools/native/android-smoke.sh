@@ -74,14 +74,33 @@ shot android-switch-mep
 adb shell input keyevent KEYCODE_HOME; sleep 2
 grep -E '^(pm goApp mep|mep mark after|pm native):' "$out/switch.txt" | while read -r l; do echo "::notice title=Android program switch::$l"; done
 
-# a .penbim from the device's storage, handed to PENUM BIM the way a file manager does (a content:// address it may read)
+# A .penbim tapped in the Files app, as a person opens one: the Files app hands PENUM BIM a content:// address that it
+# may read. (A file handed by adb itself is refused: its grant does not count.)
 adb push tools/native/test/sample.penbim /sdcard/Download/sample.penbim > /dev/null 2>&1
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/sample.penbim > /dev/null 2>&1
 sleep 5
-adb shell am start -W -a android.intent.action.VIEW -t application/octet-stream \
-  -d "content://com.android.externalstorage.documents/document/primary%3ADownload%2Fsample.penbim" \
-  --grant-read-uri-permission -n "$PKG/.BimFile" >> "$out/am.txt" 2>&1
+tap_text() { # taps the middle of the first thing on the screen that shows this text
+  local b=""
+  for _ in 1 2 3; do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -F "text=\"$1\"" | head -1 \
+      | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')
+    [ -n "$b" ] && break; sleep 3
+  done
+  [ -n "$b" ] || { echo "not on screen: $1" >> "$out/am.txt"; return 1; }
+  set -- $b; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); echo "tapped $b" >> "$out/am.txt"
+}
+adb shell am start -W -a android.intent.action.VIEW_DOWNLOADS >> "$out/am.txt" 2>&1
+sleep 8
+shot android-files-app
+if tap_text sample.penbim; then
+  sleep 6
+  # more than one app may offer to open it: pick PENUM BIM, once
+  if tap_text "PENUM BIM"; then sleep 2; tap_text "เพียงครั้งเดียว" || tap_text "ครั้งเดียว" || tap_text "Just once" || true; fi
+fi
 sleep 40
 shot android-file
+# BIM marks a project that came in as a file (BS.launch) and takes its name as the page title
+echo "bim after file: $(cdp bim 'JSON.stringify({launch: typeof BS !== "undefined" ? BS.launch || 0 : null, title: document.title, href: location.href})')" >> "$out/switch.txt"
+grep -E '^bim after file:' "$out/switch.txt" | while read -r l; do echo "::notice title=Android file::$l"; done
 adb logcat -d -v brief 2>/dev/null | grep -i -E 'TWA|LauncherActivity|TwaLauncher|penum|chromium|cr_|AndroidRuntime|FATAL' | tail -400 > "$out/logcat.txt"
 ls -la "$out"
