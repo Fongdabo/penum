@@ -7157,7 +7157,7 @@ void main(){
   float px=uPx.x+uPx.y/gl_FragCoord.w;
   vec3 c=vC.rgb;float shin=36.0,spk=0.30*gls,refl=0.0,wrap=0.0;
   vec3 tg=abs(ng.y)<0.999?normalize(cross(vec3(0.0,1.0,0.0),ng)):vec3(1.0,0.0,0.0);vec3 bt=cross(ng,tg);vec2 uv=vec2(dot(vP,tg),dot(vP,bt));
-  float k=vK;
+  float rp=floor((vK+0.5)/17.0),k=vK-17.0*rp;          // V1.1102: 17 for each relief pattern and amount over the look 0-16
   if(uGlass<0.5){
     if(k<0.5){}
     else if(k<1.5){c*=0.97+0.05*vnz(uv/740.0)+0.03*(vnz(uv/47.0)-0.5)*(1.0-smoothstep(8.0,40.0,px));}
@@ -7200,6 +7200,14 @@ void main(){
     else{vec2 w=abs(ng.y)>0.5?uv.yx:uv;
       c*=1.0+0.20*(vnz(vec2(w.x/310.0,w.y/11.0))-0.5)*(1.0-smoothstep(5.0,26.0,px))+0.10*(vnz(vec2(w.x/1100.0,w.y/60.0))-0.5);spk=max(spk,0.08);}
   }
+  if(rp>0.5&&uGlass<0.5){float pk=floor((rp-1.0)/3.0),st=(mod(rp-1.0,3.0)+1.0)/3.0,fd=1.0-smoothstep(12.0,60.0,px),dk=0.0;vec2 g=vec2(0.0);          // V1.1102 Relief Pattern (bump)
+    if(pk<0.5){float e=6.0;g=vec2(vnz((uv+vec2(e,0.0))/45.0)-vnz((uv-vec2(e,0.0))/45.0),vnz((uv+vec2(0.0,e))/45.0)-vnz((uv-vec2(0.0,e))/45.0))*3.0;dk=vnz(uv/45.0)-0.5;}
+    else if(pk<1.5){vec2 id=floor(uv/7.0);g=vec2(h21(id)-0.5,h21(id+5.3)-0.5)*1.6;dk=h21(id+2.1)-0.5;}
+    else if(pk<2.5){float a=6.2832*uv.x/140.0;g=vec2(cos(a)*1.2,0.0);dk=0.5*sin(a);}
+    else{vec2 sz=vec2(300.0),f=fract(uv/sz),d=min(f,1.0-f)*sz,s=sign(f-0.5);float w=9.0,gx=1.0-smoothstep(0.0,w,d.x),gy=1.0-smoothstep(0.0,w,d.y);g=vec2(s.x*gx,s.y*gy)*1.4;dk=-max(gx,gy)*1.6;}
+    n=normalize(n+(tg*g.x+bt*g.y)*st*0.75*fd);c*=1.0+0.10*st*dk*fd;}
+  float gm=0.0;if(ln>1.02&&ln<1.45&&uGlass<0.5){gm=step(1.235,ln);float gq=clamp(floor((ln-mix(1.05,1.26,gm))/0.03+0.5)/5.0,0.0,1.0);          // V1.1103 Glossiness, Highlights
+    spk=mix(0.0,0.85,gq);shin=mix(4.0,220.0,gq*gq);refl=mix(0.0,mix(0.16,0.55,gm),gq*gq);wrap=0.0;c*=mix(1.0,0.82,gm*gq);}
   float ndl=dot(n,uL),sh=1.0;
   if(uShOn>0.5&&ndl>-wrap)sh=shadow(vP,n,max(ndl,0.0));
   float sd=mix(1.0,sh,min(uLk.z,1.0));          // uLk: how strong the sun, the light from all round and the shadows are (1 = as designed)
@@ -7207,7 +7215,7 @@ void main(){
   vec3 amb=mix(vec3(0.33,0.32,0.33),vec3(0.50,0.56,0.66),n.y*0.5+0.5)*(uLk.y*(1.0-(1.0-sh)*0.45*max(uLk.z-1.0,0.0))),sun=vec3(1.0,0.95,0.85)*uLk.x,hv=normalize(uL-vw);
   float fac=max(-dot(n,vw),0.0);
   vec3 col=c*mix(amb+sun*(0.76*dif)+0.07*fac,vec3(1.06),em);
-  col+=sun*(spk*pow(max(dot(n,hv),0.0),shin)*sd*step(0.0,ndl));
+  col+=sun*mix(vec3(1.0),min(c*1.7,vec3(1.0)),gm)*(spk*pow(max(dot(n,hv),0.0),shin)*sd*step(0.0,ndl));
   for(int i=0;i<8;i++){if(float(i)>=uLn)break;vec3 d=uLp[i].xyz-vP;float r=length(d);vec3 l=d/max(r,1.0);          // lamps (Artificial Lights): a soft point light each, w = how far it reaches
     float a=1.0/(1.0+r*r/(0.09*uLp[i].w*uLp[i].w))*(1.0-smoothstep(0.55*uLp[i].w,uLp[i].w,r));a*=smoothstep(uLd[i].w,uLi[i],dot(-l,uLd[i].xyz));col+=c*uLc[i]*(a*max((dot(n,l)+wrap)/(1.0+wrap),0.0))*(1.0-em);}
   if(refl>0.0)col=mix(col,sky(reflect(vw,n)),refl*(0.3+0.7*pow(1.0-fac,3.0)));
@@ -7878,7 +7886,7 @@ function drawPlan(ctx,v,T,o){ctx=vgCtx(ctx,v,o.C,T.s*v.scale,o.thin);          /
   g.lay('section');if(!hc('section'))for(const e of P.sections){if(hidDatum(v,e)||!secShown(v,e))continue;g.el(e);const h=hl(e.id),c=h||col.accent,Ln=Math.hypot(e.x2-e.x1,e.y2-e.y1)||1,ux=(e.x2-e.x1)/Ln,uy=(e.y2-e.y1)/Ln,f=e.flip?[-uy,ux]:[uy,-ux],a=6*sc,sp=secPath(e);
     if(e.ie){ctx.strokeStyle=c;ctx.fillStyle=c;if(sel.has(e.id)){ctx.lineWidth=g.lw(0.13);g.dash([8,1.5,1.5,1.5]);for(let i=1;i<sp.length;i++)g.seg(sp[i-1],sp[i]);          // the elevation line and how deep it sees, only while selected (Revit)
         if(e.far>0){const A=[e.x1+f[0]*e.far,e.y1+f[1]*e.far],B=[e.x2+f[0]*e.far,e.y2+f[1]*e.far];g.dash([2.2,1.4]);g.seg(sp[0],A);g.seg(A,B);g.seg(B,sp[sp.length-1])}g.dash(null)}
-      {const iv=P.views.find(x=>x.kind==='section'&&x.section===e.id);elevGlyph(g,ctx,ieMk(e),f,sc,c,col.paper,iv&&vpLab(iv.id),etgOf345(e,1))}continue}
+      {const iv=e.rf352!=null?viewById(e.rf352):P.views.find(x=>x.kind==='section'&&x.section===e.id);elevGlyph(g,ctx,ieMk(e),f,sc,c,col.paper,iv&&vpLab(iv.id),etgOf345(e,1))}continue}
     ctx.strokeStyle=c;ctx.fillStyle=c;const TG=stgOf343(e);secLine343(g,ctx,e,sp,sc,TG);          // the line and its ends as the section's type and tag draw them (V1.343)
     if(e.far>0&&sel.has(e.id)){const A=[e.x1+f[0]*e.far,e.y1+f[1]*e.far],B=[e.x2+f[0]*e.far,e.y2+f[1]*e.far];g.dash([2.2,1.4]);g.seg(sp[0],A);g.seg(A,B);g.seg(B,sp[sp.length-1]);g.dash(null)}          // how deep the view sees, while it is selected
     secEnds343(g,ctx,e,sp,f,ux,uy,a,sc,c,col,TG)}
@@ -9549,7 +9557,7 @@ function bindPane(pn){
 
 /* ---------- keyboard ---------- */
 /* two-letter shortcuts, the same as Revit's defaults (FL RS DV are extras for tools Revit gives no key; a roof has none, as in Revit, where RF is Reinforcement). '@x:y' runs action x with argument y. */
-const SHORT0=Object.freeze({GL:'@gparams',PT:'paint',SF:'splitface',FT:'wfoot',MD:'modify',CM:'furn',WA:'wall',DR:'door',WN:'window',CL:'column',BM:'@beammain',BR:'@brace',BS:'bsys',SB:'floor',FL:'floor',RM:'room',LL:'level',GR:'grid',DI:'dim',TX:'text',TG:'tag',
+const SHORT0=Object.freeze({EG:'@gedit',FG:'@gfinish',CG:'@gcancel',EX:'@gexclude',RA:'@grestore',AD:'@gattach',MP:'@gmove992',ER:'@wsreq',AP:'gadd',RG:'grem',RB:'@grx993',GL:'@gparams',PT:'paint',SF:'splitface',FT:'wfoot',MD:'modify',CM:'furn',WA:'wall',DR:'door',WN:'window',CL:'column',BM:'@beammain',BR:'@brace',BS:'bsys',SB:'floor',FL:'floor',RM:'room',LL:'level',GR:'grid',DI:'dim',TX:'text',TG:'tag',
   RT:'rtag',DL:'dline',LI:'mline',RP:'rplane',EL:'spot',DT:'@ductmain',FD:'@flexduct',RS:'@ductriser',DA:'ductacc',AT:'terminal',ME:'equip',PI:'@pipemain',FP:'@flexpipe',CV:'cvflex',MS:'@mset',ES:'@eset',EC:'@ckcheck',PA:'pipeacc',PX:'fixture',SK:'sprinkler',EW:'wire',CT:'tray',CN:'conduit',EE:'eequip',DV:'device',LF:'light',
   PP:'@uiprops',VP:'@uiprops',MV:'move',CO:'copy',CC:'copy',RO:'rotate',MM:'mirrorp',DM:'mirror',TR:'trim',SL:'split',OF:'offset',AL:'align',AR:'array',RE:'scale',MA:'match',FR:'@findrep',CS:'@similar',PN:'@pin',UP:'@unpin',DE:'@delete',SA:'@selsame',RC:'@repeat',
   ZF:'@fit',ZE:'@fit',ZX:'@fit',ZA:'@fitall',ZR:'@zoomr',ZZ:'@zoomr',ZO:'@zoomout',ZV:'@zoomout',ZP:'@zoomprev',ZC:'@zoomprev',ZS:'@zoomss',
@@ -14651,7 +14659,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=1125,V1_NAME='V1.1115';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=1129,V1_NAME='V1.1119';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -18914,8 +18922,10 @@ const HTK=()=>P&&P.htb!=null?P.htb/50:1,htMix=k=>Math.min(0.95,k*HTK()),ulDash=(
     h=Object.assign({},col,{ink:mix(col.ink,dark?0.46:0.6),muted:mix(col.muted,dark?0.46:0.6),poche:mix(col.poche,dark?0.66:0.76),dim:mix(col.dim,0.5)});m.set(b,h)}return h}}
 XA.htset=()=>{const b=P.htb??50,u=P.ulp||'';
   openDlg(t('a_htset'),`<div class="pih">${t('hts_ul')}</div><div class="fr"><label for="htUl">${t('hts_pat')}</label><select id="htUl">${['','dash','dot'].map(k=>`<option value="${k}"${u===k?' selected':''}>${t('hts_'+(k||'solid'))}</option>`).join('')}</select></div>`+
+    `<div class="fr"><label for="htUw">${t('hts_w1113')}</label><select id="htUw"><option value="">${t('hts_wt1113')}</option><option value="own"${P.ulw1113==='own'?' selected':''}>${t('hts_wo1113')}</option></select></div>`+
+    `<div class="fr"><label><input type="checkbox" id="htUh"${P.ulh1113===0?'':' checked'}> ${t('hts_h1113')}</label></div>`+
     `<div class="pih">${t('hts_ht')}</div><div class="fr"><label for="htBr">${t('hts_br')}</label><input id="htBr" type="number" min="0" max="90" step="5" value="${b}"></div><p class="note">${t('hts_note')}</p>`,null,
-    {change(e){const id=e.target.id;if(id==='htUl')edit(()=>{if(e.target.value)P.ulp=e.target.value;else delete P.ulp});
+    {change(e){const id=e.target.id;if(id==='htUw')edit(()=>{if(e.target.value==='own')P.ulw1113='own';else delete P.ulw1113});if(id==='htUh')edit(()=>{if(e.target.checked)delete P.ulh1113;else P.ulh1113=0});if(id==='htUl')edit(()=>{if(e.target.value)P.ulp=e.target.value;else delete P.ulp});
       if(id==='htBr'){const n=clamp(Math.round(+e.target.value||0),0,90);e.target.value=n;edit(()=>{if(n===50)delete P.htb;else P.htb=n})}}})};
 XC.push(()=>{if(P.sv!=null&&!(Number.isInteger(P.sv)&&viewById(P.sv)))delete P.sv;if(P.htb!=null){const b=Math.round(+P.htb);if(!(b>=0&&b<=90)||b===50)delete P.htb;else P.htb=b}
   if(P.ulp!=null&&P.ulp!=='dash'&&P.ulp!=='dot')delete P.ulp;const I=P.info;if(I)for(const k of ['org','orgd','bldg','status'])if(I[k]!=null&&typeof I[k]!=='string')delete I[k]});
@@ -23337,7 +23347,7 @@ const shcR=v=>Math.round(v*1000)/1000;
    file has there; true north is the turn of the link; a model or a scan gives the elevation of ±0.00 too.  One undo step */
 function shcAcq(e){const B=e&&e.cat==='link'?CADB.get(e.key):null;if(!B){toast(t('sh_acq_nofile'),6000);return false}if(B.img||B.pdf){toast(t('sh_acq_img'),7000);return false}
   if(shcBent(e)){toast(t('sh_acq_sc'),7000);return false}
-  const f=shcFrame(B),sp=bpPos('sp'),uv=linkF(e).from(sp[0],sp[1]),mq=B.ifc?shcMapPt(B,f.cx+uv[0],f.cy-uv[1]):[f.cx+uv[0],f.cy-uv[1],0,0],sn=shcR(mq[1]),se=shcR(mq[0]),tn=((shcN(e.rot)+mq[2]+180)%360+360)%360-180;
+  const f=shcFrame(B),sp=bpPos('sp'),uv=linkF(e).from(sp[0],sp[1]),mq=(B.ifc||B.map)?shcMapPt(B,f.cx+uv[0],f.cy-uv[1]):[f.cx+uv[0],f.cy-uv[1],0,0],sn=shcR(mq[1]),se=shcR(mq[0]),tn=((shcN(e.rot)+mq[2]+180)%360+360)%360-180;
   edit(()=>{const J=P.info;if(sn)J.sn=sn;else delete J.sn;if(se)J.se=se;else delete J.se;if(Math.abs(tn)>1e-9)J.tn=tn;else delete J.tn;if(f.z3){const z=shcR(mq[3]-shcN(e.z));if(z)J.sz=z;else delete J.sz}});
   toast(t('sh_acq_done',e.name||t('cat_link'),fmtLen(sn),fmtLen(se),unitName(),String(Math.round(tn*100)/100)),9000);return true}
 /* Specify Coordinates at Point: the point (x, y) of a plan, at height z, is given northing N, easting E and elevation EL, true north the angle A.  The survey point keeps
@@ -23414,10 +23424,10 @@ XT.shcmove={ok:v=>v.kind==='plan'&&!v.draft,on(){ui.sel.clear();ui.hov=null},hin
 {const f0=toolSnap;toolSnap=(v,w)=>ui.tool==='shcmove'&&v&&v.kind==='plan'?typedPoint(snapPt(v,w,{from:ui.pts[0]||null})):f0(v,w)}
 {const f0=numericTool;numericTool=()=>ui.tool==='shcmove'?ui.pts.length>0:f0()}
 XA.shcspecgo=()=>{closeDlg();setTool('shcspec')};XA.shcmovego=()=>{closeDlg();setTool('shcmove')};
-const shcLocBtns=()=>`<div class="shcb"><button class="btn" data-act="shcacq">${t('a_shcacq')}…</button><button class="btn" data-act="shcspecgo">${t('t_shcspec')}…</button><button class="btn" data-act="shcmovego">${t('t_shcmove')}…</button><button class="btn" data-act="shcrtnview">${t('t_shcrtn')}…</button></div>`;
+const shcLocBtns=()=>`<div class="shcb"><button class="btn" data-act="shcacq">${t('a_shcacq')}…</button><button class="btn" data-act="shcpub1095">${t('t_shcpub1095')}…</button><button class="btn" data-act="shcspecgo">${t('t_shcspec')}…</button><button class="btn" data-act="shcmovego">${t('t_shcmove')}…</button><button class="btn" data-act="shcrtnview">${t('t_shcrtn')}…</button></div>`;
 /* ---- a link and the shared coordinates (Properties): where it stands, and a move there ---- */
 XP.push((c,els)=>{if(c!=='link'||els.length!==1)return'';const e=els[0];if(!shcFrameOf(e)||!CADB.get(e.key)||cadDraft(e))return'';const on=shcOn(e);
-  return PR.grp('g_shared')+PR.ro('sh_lk',t(on?'sh_lk_ok':'sh_lk_off'))+`<div class="pa"><button class="btn" data-act="shclink" data-arg="${e.id}"${on?' disabled':''}>${t('sh_lk_go')}</button><button class="btn" data-act="shcacq" data-arg="${e.id}">${t('a_shcacq')}</button></div>`});
+  return PR.grp('g_shared')+PR.ro('sh_lk',t(on?'sh_lk_ok':'sh_lk_off'))+`<div class="pa"><button class="btn" data-act="shclink" data-arg="${e.id}"${on?' disabled':''}>${t('sh_lk_go')}</button><button class="btn" data-act="shcacq" data-arg="${e.id}">${t('a_shcacq')}</button><button class="btn" data-act="shcpub1095" data-arg="${e.id}"${on?' disabled':''}>${t('t_shcpub1095')}</button></div>`});
 XA.shclink=arg=>{const e=IDX.get(+arg),L=e&&shcLinkOf(CADB.get(e.key));if(!L)return;if(shcBent(e)){toast(t('sh_acq_sc'),7000);return}
   edit(()=>{const x=IDX.get(e.id);if(!x)return;x.x=L.x;x.y=L.y;x.rot=L.rot;if(L.z!=null)x.z=L.z});refresh();toast(t('sh_lk_done',e.name||t('cat_link')),6000)};
 /* ---- spot elevations: Elevation Origin (Revit: the type parameter of the same name — Project Base Point, Survey Point, Relative — with Relative Base) and the
@@ -23529,7 +23539,7 @@ function shcMapPt(B,x,y){const m=B&&B.map;if(!m)return[x,y,0,0];const c=Math.cos
 const ifcSvn=R=>{const q=shcMapPt(R,(R.bb[0]+R.bb[3])/2,(R.bb[1]+R.bb[4])/2);return shcNear(q[0],q[1])};
 {const f0=ifcBlob;ifcBlob=(R,name)=>{const B=f0(R,name);if(B&&R&&R.map)B.map=R.map;return B}}
 /* a link by the shared coordinates, its map conversion taken in: the middle of the file to its place, turned by true north less the turn of its axes */
-shcLinkOf=function(B){const f=shcFrame(B);if(!f)return null;const q0=B.ifc?shcMapPt(B,f.cx,f.cy):[f.cx,f.cy,0,0],q=shcPlace(q0[0],q0[1]);
+shcLinkOf=function(B){const f=shcFrame(B);if(!f)return null;const q0=(B.ifc||B.map)?shcMapPt(B,f.cx,f.cy):[f.cx,f.cy,0,0],q=shcPlace(q0[0],q0[1]);
   return{x:q[0],y:q[1],rot:((trueNorth()-q0[2])%360+540)%360-180,z:f.z3?shcZ()+q0[3]:null}};
 
 /* the IFC export dialog: the coordinate base and the coordinate reference system (kept in the project, as Revit keeps it with the site) */
@@ -31852,7 +31862,7 @@ function ulSkip(o,e){const v=o.ul;if(o.only&&!o.only.has(e.id))return true;if(pl
 const ulOnly=(v,e)=>!!e&&!!e.cat&&soUlOn(v)&&ulViews238(v).some(U=>!!planShow(U,e))&&!ulSkip({ul:v},e);          // V1.238: any level of its range
 /* the canvas of the underlay: every line in the colour of the underlay (a highlight: hi=[colour, width], lines only), 1 px wide, in the line pattern of
    Halftone/Underlay when one is set; every fill pale; no hatches, no pictures.  The painter's layer / el / cut / own end here: all of it is the category Underlay */
-function ulCtx(ctx,col,hi){const line=hi?hi[0]:col.ghost,p=css2rgb(col.paper),q=css2rgb(col.ghost),pale='rgb('+q.map((x,i)=>Math.round((x+(p[i]-x)*0.72)*255)).join(',')+')',
+function ulCtx(ctx,col,hi){const line=hi?hi[0]:(P&&P.ulh1113===0?col.ink:col.ghost),ulW=!hi&&!!P&&P.ulw1113==='own',p=css2rgb(col.paper),q=css2rgb(col.ghost),pale='rgb('+q.map((x,i)=>Math.round((x+(p[i]-x)*0.72)*255)).join(',')+')',
     keep=new Set([col.paper,'transparent',line,pale]),force=hi?[]:ulDash(),lw0=hi?hi[1]:1,fns=new Map();let pat=0,rawLW=lw0,depth=0;
   const S={layer(){},el(){},sub(){},cut(){},own(){},vgOff(){},vgq:()=>null,pat(on){pat=on?1:0},
     save(){depth++;ctx.save()},restore(){if(depth>0){depth--;ctx.restore()}},ulUnwind(){while(depth>0){depth--;ctx.restore()}},
@@ -31862,7 +31872,7 @@ function ulCtx(ctx,col,hi){const line=hi?hi[0]:col.ghost,p=css2rgb(col.paper),q=
     strokeText(){if(hi)return;const w=ctx.lineWidth;ctx.lineWidth=rawLW;ctx.strokeText.apply(ctx,arguments);ctx.lineWidth=w}};
   ctx.strokeStyle=line;ctx.fillStyle=pale;ctx.lineWidth=lw0;ctx.setLineDash(force);
   return new Proxy(ctx,{get(tg,k){if(Object.prototype.hasOwnProperty.call(S,k))return S[k];const val=tg[k];if(typeof val!=='function')return val;let f=fns.get(k);if(!f){f=val.bind(tg);fns.set(k,f)}return f},
-    set(tg,k,val){if(k==='strokeStyle'){if(typeof val==='string'&&!keep.has(val))val=line}else if(k==='fillStyle'){if(typeof val==='string'&&!keep.has(val))val=pale}else if(k==='lineWidth'){rawLW=val;val=lw0}tg[k]=val;return true}})}
+    set(tg,k,val){if(k==='strokeStyle'){if(typeof val==='string'&&!keep.has(val))val=line}else if(k==='fillStyle'){if(typeof val==='string'&&!keep.has(val))val=pale}else if(k==='lineWidth'){rawLW=val;val=ulW?val:lw0}tg[k]=val;return true}})}
 /* draw the underlay of plan v (o.only with hi: a highlight of those elements, over the plan).  An error in it must not take the plan with it */
 function ulDraw(ctx,g,v,T,o,hi,only){if(!hi)g.lay('underlay');const UU=ulViews238(v).slice();if(v.ulo==='up')UU.reverse();          // V1.238: each level of the range, the nearest to the eye last
   for(const U of UU){ctx.save();let c=null;
@@ -43655,7 +43665,7 @@ const rsOk352=s=>!!(s&&s.cat==='section'&&s.rf352!=null);
 const secView352=s=>rsOk352(s)?viewById(s.rf352):P.views.find(x=>x.kind==='section'&&x.section===s.id);
 /* what a section can point to: the drafting views, then the section views (not interior elevations, wall previews or assembly views) */
 function rsList352(){const sv=x=>{if(x.kind!=='section'||x.dep!=null)return false;const s=sectionOf(x);return!!s&&!s.ie&&!s.wpv&&s.asv==null&&!rsOk352(s)};return[...P.views.filter(isDraft351),...P.views.filter(sv)]}
-const rsLbl352=x=>(isDraft351(x)?t('rv_dv351'):t('rv_sec351'))+': '+x.name;
+const rsLbl352=x=>(isDraft351(x)?t('rv_dv351'):x.kind==='elev'?t('rv_elev351'):x.kind==='section'&&(sectionOf(x)||{}).ie?t('ie_name'):t('rv_sec351'))+': '+x.name;
 const rlOf352=s=>s.rl352!=null?String(s.rl352):t('rl_def351');
 /* the Section tool with Reference Other View: the section drawn points to the view picked, or to a new drafting view */
 function rsMake352(s,v){if(!ui.opt.ref352||!v||v.kind!=='plan'||v.draft)return;const L=rsList352(),want=String(ui.opt.rv352||'new');let rv=want==='new'?null:L.find(x=>String(x.id)===want)||null;
@@ -43668,17 +43678,17 @@ function rsMake352(s,v){if(!ui.opt.ref352||!v||v.kind!=='plan'||v.draft)return;c
   ob.insertAdjacentHTML('beforeend',`<label title="${esc(t('o_rst352'))}"><input type="checkbox" id="opt_ref352" data-opt="ref352" data-re="1"${on?' checked':''}>${t('o_ref351')}</label>`
     +`<select data-opt="rv352" id="opt_rv352"${on?'':' disabled'}><option value="new"${ok?'':' selected'}>${esc(t('o_newdv351'))}</option>${L.map(x=>`<option value="${x.id}"${ok&&String(x.id)===cur?' selected':''}>${esc(rsLbl352(x))}</option>`).join('')}</select>`)}}
 /* Properties: the view it points to and its Reference Label in place of the far clip */
-function rsRows352(e){const L=rsList352(),cv=viewById(e.rf352);if(cv&&!L.includes(cv))L.unshift(cv);
+function rsRows352(e){const L=e.ie?rieList1096():rsList352(),cv=viewById(e.rf352);if(cv&&!L.includes(cv))L.unshift(cv);
   return PR.grp('g_view')+PR.sel('rv352p','p_rv351',e.rf352,L.map(x=>[x.id,rsLbl352(x)]))+PR.text('rl352','p_rl351',rlOf352(e))}
 XF.push((cat,o,key,raw)=>{if(cat!=='section'||!rsOk352(o))return false;
-  if(key==='rv352p'){const id=+raw;if(rsList352().some(x=>x.id===id))o.rf352=id;return true}
+  if(key==='rv352p'){const id=+raw;if((o.ie?rieList1096():rsList352()).some(x=>x.id===id))o.rf352=id;return true}
   if(key==='rl352'){const s=String(raw).trim().slice(0,30);if(s===t('rl_def351'))delete o.rl352;else o.rl352=s;return true}
   if(key==='name'||key==='far'||key==='farOn')return true;
   return false});
 /* kept clean: a view of the kinds it can point to, else the mark goes; no far clip */
 XC.push(()=>{P.sections=P.sections.filter(s=>{if(s.rf352===undefined)return true;const x=viewById(+s.rf352);if(!x||x.dep!=null)return false;
-  if(!isDraft351(x)){if(x.kind!=='section')return false;const o=sectionOf(x);if(!o||o.id===s.id||o.ie||o.wpv||o.asv!=null||o.rf352!=null)return false}
-  s.rf352=x.id;delete s.far;delete s.ie;if(s.rl352!=null)s.rl352=String(s.rl352).slice(0,30);return true})});
+  if(s.ie){if(!rieOk1096(x,s))return false}else if(!isDraft351(x)){if(x.kind!=='section')return false;const o=sectionOf(x);if(!o||o.id===s.id||o.ie||o.wpv||o.asv!=null||o.rf352!=null)return false}
+  s.rf352=x.id;delete s.far;if(!s.ie)delete s.ie;if(s.rl352!=null)s.rl352=String(s.rl352).slice(0,30);return true})});
 {const st=document.createElement('style');st.textContent='#opt_rv352{max-width:260px}#opt_rv352:disabled{opacity:.55}';document.head.appendChild(st)}
 Object.assign(STR,{o_rst352:['ไม่สร้างรูปตัดใหม่ หัวรูปตัดจะชี้ไปที่มุมมองที่เลือก','No new section view is made: the section points to the view chosen'],
   rs_made352:['รูปตัดชี้ไปที่ “{0}” แล้ว ดับเบิลคลิกที่เส้นเพื่อเปิดมุมมองนั้น','The section points to “{0}”: double-click it to open that view'],
@@ -75124,6 +75134,536 @@ Object.assign(STR,{f_vlp1087:['รูปแบบเส้น (Line Pattern)','L
 {const F=TYPE_FIELDS.wrev;if(!F.some(f=>f[0]==='pro'))F.unshift(['pro','sel',SWP_PROS,'wsp_']);if(!F.some(f=>f[0]==='cbi'))F.push(['cbi','sel',['yes','no']])}
 /* a file: on a reveal type, pro only a profile that is there (Rectangle kept as none) and cbi only 'no' */
 XC.push(()=>{for(const T of (P.types&&P.types.wrev)||[]){if(T.pro!=null&&(!SWP_PF[T.pro]||T.pro==='rect'))delete T.pro;if(T.cbi!=null&&T.cbi!=='no')delete T.cbi}});
+/* ===== 1090 Tread/Riser Number Display Rule (Revit: a tread/riser number's Display Rule, beside Tag Type, Start Number, Reference and Number Size, decides
+   which of the treads or risers show their number).  Every tread or riser of a numbered run always showed its number; one can now show all of them (as
+   before), only the odd numbers or only the even ones, so a long stair reads without a number on every step.  Annotation key dr1090 ('o' odd, 'e' even;
+   none: all).  Plans, elevations, sections, sheets, prints and exports follow. */
+const TRDR1090=['a','o','e'];
+function trDr1090(d,L){const r=d&&d.dr1090;if(r!=='o'&&r!=='e')return L;const m=r==='o'?1:0;return L.filter(q=>Math.abs(q.n)%2===m)}
+{const f0=trList;trList=function(d){return trDr1090(d,f0.apply(this,arguments))}}
+{const f0=tr550List;tr550List=function(v,d){return trDr1090(d,f0.apply(this,arguments))}}
+XP.push((c,els)=>{if(c!=='trnum'||!els.length)return'';const a=els[0].dr1090||'a',same=els.every(x=>(x.dr1090||'a')===a);
+  return PR.sel('trdr1090','p_trdr1090',same?a:'',TRDR1090.map(k=>[k,t('trdr1090_'+k)]))});
+XF.push((c,o,key,raw)=>{if(c!=='trnum'||key!=='trdr1090')return false;if(raw==='o'||raw==='e')o.dr1090=raw;else delete o.dr1090;return true});
+/* a file: dr1090 only 'o' or 'e' */
+XC.push(()=>{for(const a of P.ann)if(a.cat==='trnum'&&a.dr1090!=null&&a.dr1090!=='o'&&a.dr1090!=='e')delete a.dr1090});
+Object.assign(STR,{p_trdr1090:['กฎการแสดงเลข (Display Rule)','Display Rule'],trdr1090_a:['ทุกเลข','All'],trdr1090_o:['เฉพาะเลขคี่','Odd numbers'],trdr1090_e:['เฉพาะเลขคู่','Even numbers']});
+/* ===== 1091 More of Revit's warnings: floors that overlap, and room separation lines that lie on a wall or on one another (Revit: "Highlighted floors
+   overlap.", "A wall and a room separation line overlap. One of them may be ignored when Revit finds room boundaries." and "Room Separation line(s)
+   overlap. One of them may be ignored when Revit finds room boundaries.").  Review Warnings, Show Related Warnings, the warning count and the warnings
+   file list them as the others, with the elements to select and show. */
+/* the area (mm²) two floor outlines share, by a grid of sample points over the box they share (shared edges count nothing) */
+function flOv1091(a,b){const bx=p=>{let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18;for(const q of p){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}return[x0,y0,x1,y1]},
+    A=bx(a),B=bx(b),x0=Math.max(A[0],B[0]),y0=Math.max(A[1],B[1]),x1=Math.min(A[2],B[2]),y1=Math.min(A[3],B[3]);if(x1-x0<20||y1-y0<20)return 0;
+  const N=40,dx=(x1-x0)/N,dy=(y1-y0)/N;let n=0;for(let i=0;i<N;i++)for(let j=0;j<N;j++){const x=x0+(i+0.5)*dx,y=y0+(j+0.5)*dy;if(inPoly(x,y,a)&&inPoly(x,y,b))n++}return n*dx*dy}
+/* how far two lines lie on one another: d (the farthest of b's ends from a's line), ov (mm along a), or null when they are not parallel */
+function lnOv1091(a,b){const L=Math.hypot(a.x2-a.x1,a.y2-a.y1)||1,ux=(a.x2-a.x1)/L,uy=(a.y2-a.y1)/L,Lb=Math.hypot(b.x2-b.x1,b.y2-b.y1)||1;
+  if(Math.abs(ux*(b.y2-b.y1)/Lb-uy*(b.x2-b.x1)/Lb)>0.01)return null;
+  const d=Math.max(Math.abs((b.x1-a.x1)*-uy+(b.y1-a.y1)*ux),Math.abs((b.x2-a.x1)*-uy+(b.y2-a.y1)*ux)),s1=(b.x1-a.x1)*ux+(b.y1-a.y1)*uy,s2=(b.x2-a.x1)*ux+(b.y2-a.y1)*uy;
+  return{d,ov:Math.min(L,Math.max(s1,s2))-Math.max(0,Math.min(s1,s2))}}
+{const f0=warnings;warnings=(P0,regsOf)=>{const out=f0(P0,regsOf),add=(k,ids,a)=>out.push({k,ids,a:a==null?'':a}),R=n=>Math.round(n),zr=e=>{try{return zRange(P0,e)}catch(x){return null}};
+  /* floors */
+  const fl=P0.els.filter(e=>e.cat==='floor'&&Array.isArray(e.pts)&&e.pts.length>2&&!e.gx);
+  for(let i=0;i<fl.length;i++)for(let j=i+1;j<fl.length;j++){const a=fl[i],b=fl[j];if(a.level!==b.level||(a.ph||'')!==(b.ph||''))continue;
+    if(out.some(w=>w.k==='dup'&&w.ids.includes(a.id)&&w.ids.includes(b.id)))continue;
+    const za=zr(a),zb=zr(b);if(za&&zb&&Math.min(za[1],zb[1])-Math.max(za[0],zb[0])<=0)continue;
+    const s=flOv1091(a.pts,b.pts);if(s>=10000)add('flov1091',[a.id,b.id],(s/1e6).toFixed(2))}
+  /* room separation lines on a wall, or on one another */
+  const rs=P0.els.filter(e=>e.cat==='rsep'&&isFinite(e.x1+e.y1+e.x2+e.y2)&&!e.gx),walls=P0.els.filter(e=>e.cat==='wall'&&isFinite(e.x1+e.y1+e.x2+e.y2));
+  for(const r of rs){const z=elev(P0,r.level)+1200;
+    for(const w of walls){const zw=zr(w);if(w.level!==r.level&&!(zw&&zw[0]<=z&&zw[1]>=z))continue;const T=typ(P0,w)||{},o=lnOv1091(w,r);
+      if(o&&o.d<=(T.thickness||150)/2+1&&o.ov>100)add('rswall1091',[w.id,r.id],R(o.ov))}}
+  for(let i=0;i<rs.length;i++)for(let j=i+1;j<rs.length;j++){const a=rs[i],b=rs[j];if(a.level!==b.level)continue;if(out.some(w=>w.k==='dup'&&w.ids.includes(a.id)&&w.ids.includes(b.id)))continue;
+    const o=lnOv1091(a,b);if(o&&o.d<=1&&o.ov>100)add('rsov1091',[a.id,b.id],R(o.ov))}
+  return out}}
+Object.assign(STR,{wn_flov1091:['พื้นซ้อนทับกัน ({0} ตร.ม.) ปริมาณพื้นจะถูกนับซ้ำ','Highlighted floors overlap ({0} m²).'],
+  wn_rswall1091:['ผนังกับเส้นแบ่งห้องซ้อนทับกัน (ยาว {0} มม.) อย่างใดอย่างหนึ่งอาจไม่ถูกนับเป็นขอบเขตห้อง ให้ย่อหรือลบเส้นแบ่งห้อง','A wall and a room separation line overlap (along {0} mm). One of them may be ignored when room boundaries are found. Shorten or delete the room separation line to remove the overlap.'],
+  wn_rsov1091:['เส้นแบ่งห้องซ้อนทับกัน (ยาว {0} มม.) เส้นหนึ่งอาจไม่ถูกนับเป็นขอบเขตห้อง','Room Separation lines overlap (along {0} mm). One of them may be ignored when room boundaries are found.']});
+/* ===== 1092 Room Tag / Area Tag outside its room or area (Revit warnings: "Room Tag is outside of its Room. Enable Leader or move Room Tag within its
+   Room." and "Area Tag is outside of its Area. Enable Leader or move Area Tag within its Area.").  A tag dragged out of its room without a leader read as
+   the tag of the room next door; Review Warnings now lists it, with the tag and its room to select and show.  A tag with a leader, or of a room that is
+   not enclosed (that has its own warning), is not listed. */
+function rtOut1092(d){const v=viewById(d.view);if(!v||d.lead)return false;const e=IDX.get(d.el);if(!e)return false;const G=tagGeo(d,v);if(!G)return false;
+  if(e.cat==='area'){if(typeof AREG!=='function')return false;const A=AREG(e.scheme,e.level),i=areaAt(A,e.x,e.y);return i>=0&&areaAt(A,G.p[0],G.p[1])!==i}
+  if(e.cat!=='room')return false;const R=REG(e.level,e.ph||'new',dsE(P,e)),i=regionAt(R,e.x,e.y);return i>=0&&regionAt(R,G.p[0],G.p[1])!==i}
+{const f0=warnings;warnings=(Q,r)=>{const out=f0(Q,r);if(Q!==P)return out;
+  for(const d of P.ann){if(d.cat!=='rtag')continue;let o=false;try{o=rtOut1092(d)}catch(x){o=false}if(o){const e=IDX.get(d.el);out.push({k:e.cat==='area'?'atout1092':'rtout1092',ids:[d.id,e.id],a:''})}}
+  return out}}
+Object.assign(STR,{wn_rtout1092:['ป้ายห้องอยู่นอกห้องของตัวเอง ให้เปิดเส้นชี้ (Leader) หรือย้ายป้ายเข้าไปในห้อง','Room Tag is outside of its Room. Enable Leader or move Room Tag within its Room.'],
+  wn_atout1092:['ป้ายพื้นที่ (Area Tag) อยู่นอกพื้นที่ของตัวเอง ให้เปิดเส้นชี้ (Leader) หรือย้ายป้ายเข้าไปในพื้นที่','Area Tag is outside of its Area. Enable Leader or move Area Tag within its Area.']});
+/* ===== 1093 Lines that lie on one another (Revit warnings: "Highlighted lines overlap. Lines may not form closed loops." for detail lines in a view and
+   model lines on a level, and "Area Boundary lines overlap. One of them may be ignored when Revit finds area boundaries." for the boundary lines of one area
+   scheme on a level).  Two straight lines on the same line along more than 100 mm are listed in Review Warnings with the lines to select and show; arcs,
+   circles and lines that only meet end to end are not. */
+const LNX1093=['circ','arc','pts','ell','spl','bul','vz'];
+const lnStr1093=e=>e&&isFinite(e.x1+e.y1+e.x2+e.y2)&&Math.hypot(e.x2-e.x1,e.y2-e.y1)>1&&!LNX1093.some(k=>e[k]!=null&&e[k]!==0&&e[k]!==false);
+function lnPairs1093(L,key,k,add,dupOf){const by=new Map();for(const e of L){if(!lnStr1093(e))continue;const g=key(e);(by.get(g)||by.set(g,[]).get(g)).push(e)}
+  for(const G of by.values())for(let i=0;i<G.length;i++)for(let j=i+1;j<G.length;j++){const a=G[i],b=G[j];if(dupOf(a.id,b.id))continue;const o=lnOv1091(a,b);if(o&&o.d<=1&&o.ov>100)add(k,[a.id,b.id],Math.round(o.ov))}}
+{const f0=warnings;warnings=(Q,r)=>{const out=f0(Q,r),add=(k,ids,a)=>out.push({k,ids,a:a==null?'':a}),dupOf=(a,b)=>out.some(w=>w.k==='dup'&&w.ids.includes(a)&&w.ids.includes(b));
+  lnPairs1093(Q.els.filter(e=>e.cat==='mline'&&!e.gx),e=>'m|'+e.level,'lnov1093',add,dupOf);
+  lnPairs1093((Q.ann||[]).filter(d=>d.cat==='dline'),d=>'d|'+d.view,'lnov1093',add,dupOf);
+  lnPairs1093(Q.els.filter(e=>e.cat==='aline'&&!e.gx),e=>e.scheme+'|'+e.level,'abov1093',add,dupOf);
+  return out}}
+Object.assign(STR,{wn_lnov1093:['เส้นซ้อนทับกัน (ยาว {0} มม.) เส้นอาจไม่เป็นวงปิด','Highlighted lines overlap (along {0} mm). Lines may not form closed loops.'],
+  wn_abov1093:['เส้นขอบเขตพื้นที่ (Area Boundary) ซ้อนทับกัน (ยาว {0} มม.) เส้นหนึ่งอาจไม่ถูกนับเป็นขอบเขตพื้นที่','Area Boundary lines overlap (along {0} mm). One of them may be ignored when area boundaries are found.']});
+/* ===== 1094 Override Graphics in View › By Category… (Revit: right-click an element › Override Graphics in View › By Category… opens View-Specific Category
+   Graphics for the categories of the selection: Visible, Projection and Cut Lines, Surface and Cut Patterns, Halftone, Transparency).  The menu had By
+   Element… and the quick Halftone/Transparent/Ghost by Category toggles; now the whole set of overrides for the category is in one small dialog from the
+   right-click menu, written to this view's Visibility/Graphics (the same values V/G shows on its row), and Reset puts the category back as it was.  A view
+   whose template controls V/G shows them and changes nothing, as V/G does. */
+function cov1094Cats(){return selCats().filter(c=>VG_CATS.includes(c)&&!VG_NOOV.has(c))}
+function cov1094Set(v,cs,k,val){edit(()=>{const o=Object.assign({},v.ov||{});for(const c of cs){const q=Object.assign({},o[c]||{});if(val==null||val===''||val===0||val===false)delete q[k];else q[k]=val===true?1:val;
+  if(Object.keys(q).length)o[c]=q;else delete o[c]}v.ov=o})}
+XA.cov1094=function dlgCOV1094(keep){const v=activeView();if(!vgViewOK(v)){toast(t('vg_na'));return}if(!ui.sel.size){toast(t('need_sel'));return}const cs=cov1094Cats();if(!cs.length){toast(t('eov_nocat'));return}
+  const L=typeof tplOf==='function'?tplOf(v):null,lock=!!(L&&L.inc&&L.inc.vg),gl=v.kind!=='plan',O=v.ov||{},q=O[cs[0]]||{},any=cs.some(c=>O[c]&&Object.keys(O[c]).length),
+    mix=cs.some(c=>JSON.stringify(O[c]||{})!==JSON.stringify(q)),tr=cs.every(c=>VG_TR.has(c)),hid=cs.every(c=>(v.hiddenCats||[]).includes(c));
+  openDlg(t('a_cov1094')+' — '+cs.map(c=>t('cat_'+c)).join(', '),`<p class="note">${t('cov_note1094')}${mix?' · '+t('eov_mixed'):''}${lock?' · '+esc(t('cov_lock1094',L.name||'')):''}</p><div class="eovf"><label><input type="checkbox" data-co="vis"${hid?'':' checked'}${lock?' disabled':''}>${t('eov_visible')}</label>
+    <div class="clr vgt"><table><thead><tr><th>${t('vg_color')}</th><th>${t('vg_weight')}</th><th>${t('vg_pattern')}</th>${gl?'':`<th>${t('vg_sfill')}</th>`}<th>${t('vg_half')}</th><th>${t('vg_transp')}</th>${gl?'':`<th>${t('vg_ccolor')}</th><th>${t('vg_cweight')}</th><th>${t('vg_cpattern')}</th><th>${t('vg_cfill')}</th>`}</tr></thead><tbody><tr>${ovCells('e',q,gl,tr,hex6(C.ink),lock,false)}</tr></tbody></table></div></div>`,
+    `<button class="btn" data-co="reset"${any&&!lock?'':' disabled'}>${t('eov_reset')}</button><button class="btn" data-co="vg">${t('a_vg')}…</button><button class="btn primary" data-close="1">${t('close')}</button>`,
+    {change(e){if(lock)return;const d=e.target.dataset,el=e.target;
+       if(d.co==='vis'){edit(()=>{const H=new Set(v.hiddenCats||[]);for(const c of cs){if(el.checked)H.delete(c);else H.add(c)}v.hiddenCats=[...H]});XA.cov1094(true)}
+       else if(d.ov){const k=d.ov.split(':')[1];cov1094Set(v,cs,k,ovRead(el,k));XA.cov1094(true);const f=$('#dlg [data-ov="'+d.ov+'"]');if(f)f.focus()}},
+     click(e){const d=e.target.dataset;if(d.co==='vg'){closeDlg();dlgVG();return}if(lock)return;
+       if(d.ovx){cov1094Set(v,cs,d.ovx.split(':')[1],null);XA.cov1094(true)}
+       else if(d.co==='reset'){edit(()=>{if(v.ov){const o=Object.assign({},v.ov);for(const c of cs)delete o[c];v.ov=o}});XA.cov1094(true)}}},'cov1094');
+  if(!keep){const b=$('#dlg footer .primary');if(b)b.focus()}};
+/* in the right-click menu, after By Element… */
+{const f0=showMenu;showMenu=function(a,items){try{if(Array.isArray(items)&&!items.some(it=>it&&it.act==='cov1094')){const i=items.findIndex(x=>x&&x.act==='eov');
+  if(i>=0)items=items.slice(0,i+1).concat([{act:'cov1094',label:t('a_cov1094')+'…',icon:'eov'}],items.slice(i+1))}}catch(x){}return f0.call(this,a,items)}}
+Object.assign(STR,{a_cov1094:['ปรับกราฟิกทั้งหมวด (Override Graphics: By Category)','Override Graphics: By Category'],
+  cov_note1094:['ค่าที่ตั้งใช้กับทั้งหมวดของชิ้นที่เลือกในมุมมองนี้ เป็นค่าเดียวกับแถวของหมวดใน การมองเห็น/กราฟิก (V/G)','These apply to the whole category of the selection in this view: the same values as the category\'s row in Visibility/Graphics'],
+  cov_lock1094:['มุมมองนี้ใช้แม่แบบ {0} ที่คุม V/G แก้ที่แม่แบบแทน','This view\'s template {0} controls V/G: change it there']});
+/* ===== 1095 Publish Coordinates (Revit: Manage › Project Location › Coordinates › Publish Coordinates).  Acquire Coordinates took a linked file's coordinates for
+   the project; Publish does the other way round: the link stays where it is and its file takes the project's shared coordinates, so the link stands "By the shared
+   coordinates" and another copy of that file placed Auto – By Shared Coordinates lands at the same place.  The file is copied (as Delete Layers does), so other
+   instances of the original keep theirs; one undo step.  The copy keeps a map from its own coordinates to the shared ones (B.map, as an IFC map conversion),
+   which Acquire Coordinates and the link's position now read for drawings too. */
+/* a point of the model in the shared system (shcPlace turned back): [E, N] */
+function shcInv1095(x,y){const I=P.info||{},a=trueNorth()*Math.PI/180,c=Math.cos(a),s=Math.sin(a),X=x-shcN(I.spx),Y=shcN(I.spy)-y;return[shcN(I.se)+X*c-Y*s,shcN(I.sn)+X*s+Y*c]}
+function shcPub1095(e){const B=e&&e.cat==='link'?CADB.get(e.key):null;if(!B){toast(t('sh_acq_nofile'),6000);return false}if(B.img||B.pdf){toast(t('sh_acq_img'),7000);return false}
+  if(typeof cadDraft==='function'&&cadDraft(e)){toast(t('cad_noacq'),7000);return false}if(shcBent(e)){toast(t('sh_acq_sc'),7000);return false}
+  const f=shcFrame(B),F=linkF(e),fp=(x,y)=>{const uv=F.from(x,y);return[f.cx+uv[0],f.cy-uv[1]]},x0=shcN(e.x),y0=shcN(e.y),
+    a1=fp(x0,y0),a2=fp(x0+1000,y0),s1=shcInv1095(x0,y0),s2=shcInv1095(x0+1000,y0),
+    a=Math.atan2(s2[1]-s1[1],s2[0]-s1[0])-Math.atan2(a2[1]-a1[1],a2[0]-a1[0]),c=Math.cos(a),s=Math.sin(a),
+    map={e:s1[0]-(c*a1[0]-s*a1[1]),n:s1[1]-(s*a1[0]+c*a1[1]),a,k:1,h:f.z3?shcN(e.z)+shcSz():0},
+    B2=Object.assign({},B,{map,pub1095:1}),key='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);CADB.set(key,B2);
+  edit(()=>{const x=IDX.get(e.id);if(x)x.key=key});
+  toast(t('sh_pub_done1095',e.name||t('cat_link'),fmtLen(Math.round(s1[1])),fmtLen(Math.round(s1[0])),unitName()),9000);return true}
+XT.shcpub1095={ok:v=>v.kind==='plan'&&!v.draft,on(){ui.sel.clear();ui.hov=null;if(!P.els.some(e=>shcFrameOf(e)&&CADB.get(e.key))){toast(t('sh_acq_none'),7000);return false}},hint:()=>t('h_shcpub1095'),
+  click(pn,v,p){const e=shcLinkAt(v,p);if(!e){toast(t('h_shcpub1095'));return}if(shcPub1095(e))setTool('modify');refresh()},draw(pn,ctx,v,nav,g){shcDrawSp(ctx,g,v)}};
+XA.shcpub1095=arg=>{if($('#dlg').open)closeDlg();const s=ui.sel.size===1?IDX.get([...ui.sel][0]):null,e=arg!=null&&arg!==''?IDX.get(+arg):s&&s.cat==='link'?s:null;if(e){shcPub1095(e);refresh();return}setTool('shcpub1095')};
+{const R=RIBBON.find(r=>r.id==='manage'),p=R&&R.panels.find(q=>q&&q.t==='p_projloc');if(p&&!p.b.includes('@shcpub1095')){const i=p.b.indexOf('@shcacq');p.b.splice(i>=0?i+1:p.b.length,0,'@shcpub1095')}}
+Object.assign(BTN,{'@shcpub1095':['shcpub1095',''],shcpub1095:['shcpub1095','']});
+(()=>{const sp=document.querySelector('#sprite defs');if(!sp||document.getElementById('i-shcpub1095'))return;const e=k=>`class="${k} i-e" stroke="#2a3550" stroke-width=".55" stroke-linejoin="round"`;
+  sp.insertAdjacentHTML('beforeend',`<symbol id="i-shcpub1095" viewBox="0 0 24 24"><ellipse class="i-sh" fill="#000" opacity=".25" cx="12" cy="21.6" rx="9" ry="1.4"/><path ${e('i-Pc')} fill="#9fadc0" d="M10.4 9.8h8l3 3v8h-11z"/><path ${e('i-Pa')} fill="#f6f8fb" d="M9.6 9h8l3 3v8h-11z"/><path ${e('i-Pb')} fill="#d7dfea" d="M17.6 9v3h3z"/><path ${e('i-Bb')} fill="#5c9af0" d="M6 1.8l4.6 7.6H1.4z"/><path class="i-lw" fill="none" stroke="#2e7bd6" stroke-width="1.6" stroke-linecap="round" d="M6 9.4v4.2q0 2.4 2.6 2.4h3"/><path fill="#2e7bd6" d="M12.6 13.8l2.6 2.2-2.6 2.2z"/></symbol>`)})();
+Object.assign(STR,{a_shcpub1095:['ส่งพิกัดให้ลิงก์ (Publish Coordinates)','Publish Coordinates'],t_shcpub1095:['ส่งพิกัดให้ลิงก์','Publish Coordinates'],
+  h_shcpub1095:['คลิกแบบที่ลิงก์ไว้ (DXF, IFC, โมเดล 3 มิติ หรือ Point Cloud) เพื่อส่งพิกัดร่วมของโครงการให้ไฟล์นั้น ลิงก์อยู่ที่เดิม','Click a linked drawing, model or point cloud to give its file the shared coordinates of the project: the link stays where it is'],
+  sh_pub_done1095:['ส่งพิกัดให้ {0} แล้ว: ลิงก์ตรงตามพิกัดร่วม (กลางไฟล์ N {1} · E {2} {3})','Coordinates published to {0}: the link stands by the shared coordinates (middle of the file N {1} · E {2} {3})']});
+/* ===== 1096 Interior Elevation: Reference Other View (Revit: View › Elevation, Options Bar › Reference Other View with <New drafting view> or a view picked).
+   The Elevation tool's Options Bar had nothing on it; now, as the Section and Callout tools, it can place a marker that makes no view of its own and points to a
+   building elevation, an interior elevation or a drafting view (s.ie with s.rf352, read by everything that reads reference sections: its head shows that view's
+   detail and sheet numbers, a double-click and Go to View open it, Properties pick another or give the Reference Label, deleting the view deletes the marker). */
+function rieOk1096(x,s){if(!x||x.dep!=null)return false;if(isDraft351(x))return true;if(x.kind==='elev')return!x.callout;if(x.kind!=='section')return false;const o=sectionOf(x);return!!o&&!!o.ie&&o.id!==(s&&s.id)&&o.rf352==null&&!o.wpv&&o.asv==null}
+function rieList1096(){return[...P.views.filter(isDraft351),...P.views.filter(x=>!isDraft351(x)&&x.kind==='elev'&&rieOk1096(x)),...P.views.filter(x=>x.kind==='section'&&rieOk1096(x))]}
+/* the Elevation tool with Reference Other View: the marker placed points to the view picked, or to a new drafting view; one undo step */
+{const f0=ieMake;ieMake=function(v,a,b){if(!ui.opt.ref1096||ui.tool!=='ielev')return f0.apply(this,arguments);const e0=edit;let rv=null;
+  edit=fn=>e0(()=>{const n0=P.sections.length;fn();const s=P.sections[P.sections.length-1];if(P.sections.length<=n0||!s||!s.ie)return;
+    const want=String(ui.opt.rv1096||'new');rv=want==='new'?null:rieList1096().find(x=>String(x.id)===want)||null;
+    if(!rv){let i=P.views.filter(isDraft351).length+1,nm;do{nm=t('draft_name')+' '+(i++)}while(P.views.some(x=>x.name===nm));
+      rv={id:P.seq++,kind:'plan',draft:true,name:nm,level:0,disc:'coord',scale:SCALE_UP[v.scale]||20,detail:'fine',underlay:0,tags:false,hidden:[],hiddenCats:[]};P.views.push(rv)}
+    s.rf352=rv.id;delete s.far});
+  let r;try{r=f0.apply(this,arguments)}finally{edit=e0}if(r&&rv)setTimeout(()=>toast(t('rie_made1096',rv.name),6000),0);return r}}
+/* Options Bar */
+{const f0=renderOptbar;renderOptbar=()=>{f0();if(ui.tool!=='ielev')return;const ob=$('#optbar'),v=activeView();if(!ob||$('#opt_ref1096')||!v||v.kind!=='plan'||v.draft)return;
+  const on=!!ui.opt.ref1096,L=rieList1096(),cur=String(ui.opt.rv1096||'new'),ok=cur!=='new'&&L.some(x=>String(x.id)===cur);
+  ob.insertAdjacentHTML('beforeend',`<label title="${esc(t('o_riet1096'))}"><input type="checkbox" id="opt_ref1096" data-opt="ref1096" data-re="1"${on?' checked':''}>${t('o_ref351')}</label>`
+    +`<select data-opt="rv1096" id="opt_rv1096"${on?'':' disabled'}><option value="new"${ok?'':' selected'}>${esc(t('o_newdv351'))}</option>${L.map(x=>`<option value="${x.id}"${ok&&String(x.id)===cur?' selected':''}>${esc(rsLbl352(x))}</option>`).join('')}</select>`)}}
+{const st=document.createElement('style');st.textContent='#opt_rv1096{max-width:260px}#opt_rv1096:disabled{opacity:.55}';document.head.appendChild(st)}
+Object.assign(STR,{o_riet1096:['ไม่สร้างรูปด้านใหม่ เครื่องหมายรูปด้านจะชี้ไปที่มุมมองที่เลือก','No new elevation view is made: the marker points to the view chosen'],
+  rie_made1096:['เครื่องหมายรูปด้านชี้ไปที่ “{0}” แล้ว ดับเบิลคลิกที่เครื่องหมายเพื่อเปิดมุมมองนั้น','The elevation marker points to “{0}”: double-click it to open that view']});
+/* ===== 1097 A door or a window that sticks out of its wall (Revit warning: "Can't cut instance out of its host" when a door or window reaches past the end,
+   the base or the top of the wall it is in).  Its opening is only cut as far as the wall goes, so the model shows a door half in the air or a window past the
+   corner; Review Warnings lists it, with the insert and its wall to select and show, and how far it sticks out.  Curtain walls (their doors are panels), arc
+   walls and wall sweeps are left out. */
+function insOut1097(Q,e,w){if(!w||w.cat!=='wall'||!isFinite(w.x1+w.y1+w.x2+w.y2)||w.arc||w.bul||Array.isArray(w.pts))return 0;const W=typ(Q,w)||{};if(W.kind==='curtain')return 0;
+  const T=typ(Q,e)||{},wd=e.w||T.width||900,ht=e.h||T.height||2000,L=Math.hypot(w.x2-w.x1,w.y2-w.y1),p=+e.pos;if(!isFinite(p))return 0;
+  let z;try{z=zRange(Q,w)}catch(x){return 0}if(!z)return 0;const s=elev(Q,w.level)+(+e.sill||0);
+  return Math.max(0,wd/2-p,p+wd/2-L,z[0]-s,s+ht-z[1])}
+{const f0=warnings;warnings=(Q,r)=>{const out=f0(Q,r),byId=new Map(Q.els.map(e=>[e.id,e]));
+  for(const e of Q.els){if((e.cat!=='door'&&e.cat!=='window')||e.gx)continue;const w=byId.get(e.host);let o=0;try{o=insOut1097(Q,e,w)}catch(x){o=0}
+    if(o>1)out.push({k:'insout1097',ids:[e.id,w.id],a:String(Math.round(o))})}
+  return out}}
+{const i=WARN_K.indexOf('insert');WARN_K.splice(i<0?WARN_K.length:i+1,0,'insout1097')}
+Object.assign(STR,{wn_insout1097:['ตัดช่องประตู/หน้าต่างออกจากผนังได้ไม่หมด (Can\'t cut instance out of its host): ยื่นเลยปลาย ฐาน หรือยอดผนัง {0} มม.','Can\'t cut instance out of its host: the door or window reaches {0} mm past the end, the base or the top of its wall']});
+/* ===== 1098 Space separation lines that lie on a wall or on one another (Revit warnings: "A wall and a space separation line overlap. One of them may be
+   ignored when Revit finds space boundaries." and "Space Separation line(s) overlap. One of them may be ignored when Revit finds space boundaries.").  As
+   V1.1091 does for room separation lines: Review Warnings lists them with the lines and the wall to select and show, and how far they lie on one another. */
+{const f0=warnings;warnings=(P0,regsOf)=>{const out=f0(P0,regsOf),add=(k,ids,a)=>out.push({k,ids,a:a==null?'':a}),zr=e=>{try{return zRange(P0,e)}catch(x){return null}};
+  const ss=P0.els.filter(e=>e.cat==='ssep'&&isFinite(e.x1+e.y1+e.x2+e.y2)&&!e.gx),walls=ss.length?P0.els.filter(e=>e.cat==='wall'&&isFinite(e.x1+e.y1+e.x2+e.y2)):[];
+  for(const r of ss){const z=elev(P0,r.level)+1200;
+    for(const w of walls){const zw=zr(w);if(w.level!==r.level&&!(zw&&zw[0]<=z&&zw[1]>=z))continue;const T=typ(P0,w)||{},o=lnOv1091(w,r);
+      if(o&&o.d<=(T.thickness||150)/2+1&&o.ov>100)add('sswall1098',[w.id,r.id],Math.round(o.ov))}}
+  for(let i=0;i<ss.length;i++)for(let j=i+1;j<ss.length;j++){const a=ss[i],b=ss[j];if(a.level!==b.level)continue;if(out.some(w=>w.k==='dup'&&w.ids.includes(a.id)&&w.ids.includes(b.id)))continue;
+    const o=lnOv1091(a,b);if(o&&o.d<=1&&o.ov>100)add('ssov1098',[a.id,b.id],Math.round(o.ov))}
+  return out}}
+Object.assign(STR,{wn_sswall1098:['ผนังกับเส้นแบ่งพื้นที่ระบบ (Space Separation) ซ้อนทับกัน (ยาว {0} มม.) อย่างใดอย่างหนึ่งอาจไม่ถูกนับเป็นขอบเขตพื้นที่ระบบ ให้ย่อหรือลบเส้นแบ่ง','A wall and a space separation line overlap (along {0} mm). One of them may be ignored when space boundaries are found. Shorten or delete the space separation line to remove the overlap.'],
+  wn_ssov1098:['เส้นแบ่งพื้นที่ระบบ (Space Separation) ซ้อนทับกัน (ยาว {0} มม.) เส้นหนึ่งอาจไม่ถูกนับเป็นขอบเขตพื้นที่ระบบ','Space Separation lines overlap (along {0} mm). One of them may be ignored when space boundaries are found.']});
+/* ===== 1099 The same Type Mark on two types (Revit warning: "Elements have duplicate 'Type Mark' values").  Two door types both marked D1 tag and schedule as
+   one; Review Warnings now lists the types of a category that share a Type Mark, by an instance of each (the types without an instance in the model are left
+   out, as Revit asks only of what is placed).  Rename a Type Mark in Edit Type and it goes. */
+{const f0=warnings;warnings=(Q,r)=>{const out=f0(Q,r);try{const first=new Map();for(const e of Q.els){if(e.type==null||e.gx)continue;const k=e.cat+'|'+e.type;if(!first.has(k))first.set(k,e.id)}
+  for(const c in Q.types||{}){const L=Q.types[c];if(!Array.isArray(L))continue;const by=new Map();
+    for(const T of L){if(!T)continue;const m=String(T.mark==null?'':T.mark).trim(),id=first.get(c+'|'+T.id);if(!m||id==null)continue;(by.get(m)||by.set(m,[]).get(m)).push(id)}
+    for(const [m,ids] of by)if(ids.length>1)out.push({k:'tmark1099',ids,a:m})}}catch(x){}return out}}
+{const i=WARN_K.indexOf('mark');WARN_K.splice(i<0?WARN_K.length:i+1,0,'tmark1099')}
+Object.assign(STR,{wn_tmark1099:['ชนิดหลายชนิดใช้รหัสชนิด (Type Mark) ซ้ำกัน: {0}','Elements have duplicate "Type Mark" values: {0}']});
+/* ===== 1100 Space Tag outside its Space (Revit warning: "Space Tag is outside of its Space. Enable Leader or move Space Tag within its Space.").  As V1.1092
+   does for room and area tags: a space tag dragged out of its space without a leader reads as the tag of the space next door; Review Warnings lists it with
+   the tag and its space.  A tag with a leader, or of a space that is not enclosed, is not listed. */
+function stOut1100(d){if(d.lead)return false;const e=IDX.get(d.el);if(!e||e.cat!=='space'||!isFinite(e.x+e.y))return false;const v=viewById(d.view);const B=stBox791(d,v);if(!B)return false;
+  const R=spREG790(P,e.level),i=regionAt(R,e.x,e.y);return i>=0&&regionAt(R,B.p[0],B.p[1])!==i}
+{const f0=warnings;warnings=(Q,r)=>{const out=f0(Q,r);if(Q!==P)return out;
+  for(const d of P.ann){if(d.cat!=='stag791')continue;let o=false;try{o=stOut1100(d)}catch(x){o=false}if(o)out.push({k:'stout1100',ids:[d.id,d.el],a:''})}
+  return out}}
+Object.assign(STR,{wn_stout1100:['ป้ายพื้นที่ระบบ (Space Tag) อยู่นอกพื้นที่ระบบของตัวเอง ให้เปิดเส้นชี้ (Leader) หรือย้ายป้ายเข้าไปในพื้นที่ระบบ','Space Tag is outside of its Space. Enable Leader or move Space Tag within its Space.']});
+/* ===== 1101 Self Illumination of a material (V1.1101; Revit: Material Browser › Appearance › Self Illumination: Filter Color, Luminance (cd/m²) and Color Temperature).
+   A material of the project keeps M.si1101 {lum cd/m² (> 0 turns it on), fc '#rrggbb' Filter Color, ct K Color Temperature}, each only when given.  In 3D views drawn
+   Realistic, and in renders, an element whose type is of that material (one layer) glows: it is drawn self-lit (no shade or shadow on it), in its colour times the
+   filter colour and the colour of the temperature, brighter and whiter as the luminance goes up, as a lit sign, a light panel or a screen looks in Revit. ===== */
+const SI1101_LUM=[[10,'dim'],[100,'panel'],[500,'screen'],[2000,'lamp'],[10000,'bulb']],SI1101_CT=[[1900,'candle'],[2800,'inc'],[3200,'hal'],[4100,'flu'],[6500,'day']];
+const si1101=M=>M&&M.si1101&&typeof M.si1101==='object'&&!Array.isArray(M.si1101)?M.si1101:{};
+const si1101On=M=>si1101(M).lum>0;
+/* the colour of a temperature, as parts of 1 with the brightest at 1 (the usual blackbody fit) */
+function siKelvin1101(K){const k=clamp(K||6500,1000,40000)/100;let r,g,b;
+  if(k<=66){r=255;g=99.4708025861*Math.log(k)-161.1195681661}else{r=329.698727446*Math.pow(k-60,-0.1332047592);g=288.1221695283*Math.pow(k-60,-0.0755148492)}
+  b=k>=66?255:k<=19?0:138.5177312231*Math.log(k-10)-305.0447927307;const c=[r,g,b].map(x=>clamp(x,0,255)/255),m=Math.max(...c)||1;return c.map(x=>x/m)}
+/* the colour an element of the material is drawn in: its own colour by the filter and the temperature, dimmer below 100 cd/m², whiter above it */
+function siColor1101(c,M){const o=si1101(M);if(!(o.lum>0))return c;const f=css2rgb(o.fc||'#ffffff')||[255,255,255],F=(Array.isArray(f)?f:[255,255,255]).map(x=>x>1?x/255:x),Kc=siKelvin1101(o.ct||6500),L=Math.log10(Math.max(1,o.lum));
+  const b=clamp(0.55+0.15*L,0.4,1),w=clamp((L-2)/2.5,0,0.8);return[0,1,2].map(i=>clamp(((c[i]*(1-w)+w)*b)*F[i]*Kc[i],0,1))}
+/* a value typed or picked: luminance and temperature as numbers (empty or 0 takes it away), the filter colour as #rrggbb (white takes it away) */
+function si1101Set(M,k,raw){if(!M||!['lum','fc','ct'].includes(k))return;const o=M.si1101&&typeof M.si1101==='object'&&!Array.isArray(M.si1101)?M.si1101:(M.si1101={});
+  if(k==='fc'){const c=gr615C(raw);if(c&&c!=='#ffffff')o.fc=c;else delete o.fc}
+  else{const n=parseFloat(String(raw==null?'':raw).trim());if(isFinite(n)&&n>0)o[k]=k==='lum'?Math.round(Math.min(1e6,n)*10)/10:Math.round(clamp(n,1000,40000));else delete o[k]}
+  if(!Object.keys(o).length)delete M.si1101}
+XC.push(()=>{for(const M of matList()){if(M.si1101===undefined)continue;const o=M.si1101;if(!o||typeof o!=='object'||Array.isArray(o)){delete M.si1101;continue}
+  for(const k in o){if(k==='fc'){const c=gr615C(o.fc);if(c&&c!=='#ffffff')o.fc=c;else delete o.fc}else if(k==='lum'||k==='ct'){const v=o[k];if(typeof v!=='number'||!isFinite(v)||v<=0)delete o[k];else if(k==='ct')o.ct=Math.round(clamp(v,1000,40000))}else delete o[k]}
+  if(!Object.keys(o).length)delete M.si1101}});
+/* the Material Browser: Self Illumination under an Appearance heading, after the Graphics */
+function si1101Html(M){const o=si1101(M),fc=gr615C(o.fc)||'#ffffff';
+  return`<div class="pg" style="margin:8px -16px 4px;padding-left:16px" id="si1101H">${t('mt_si1101')}</div>
+  <div class="fr"><label for="mtSi_lum">${t('mt_silum1101')}</label><span style="display:flex;gap:6px;align-items:center"><span class="un"><input id="mtSi_lum" data-mf="si1101_lum" type="number" min="0" step="10" value="${o.lum>0?o.lum:''}" placeholder="0"> cd/m²</span><select id="mtSi_lumP" data-mf="si1101_lum" aria-label="${t('mt_silum1101')}"><option value="">${t('si1101_pick')}</option><option value="0">${t('si1101_off')}</option>${SI1101_LUM.map(([v,k])=>`<option value="${v}">${t('si1101_'+k)} (${v.toLocaleString()})</option>`).join('')}</select></span></div>
+  <div class="fr"><label for="mtSi_fc">${t('mt_sifc1101')}</label><span style="display:flex;gap:6px;align-items:center"><input id="mtSi_fc" data-mf="si1101_fc" type="color" value="${fc}">${o.fc?`<button class="btn" data-mx="si1101:fc">${t('mt_rst615')}</button>`:`<span class="note">${t('si1101_white')}</span>`}</span></div>
+  <div class="fr"><label for="mtSi_ct">${t('mt_sict1101')}</label><span style="display:flex;gap:6px;align-items:center"><span class="un"><input id="mtSi_ct" data-mf="si1101_ct" type="number" min="1000" max="40000" step="100" value="${o.ct||''}" placeholder="6500"> K</span><select id="mtSi_ctP" data-mf="si1101_ct" aria-label="${t('mt_sict1101')}"><option value="">${t('si1101_pick')}</option>${SI1101_CT.map(([v,k])=>`<option value="${v}">${t('si1101_'+k)} (${v} K)</option>`).join('')}</select><span id="mtSi_sw" title="${t('si1101_sw')}" style="display:inline-block;width:22px;height:16px;border:1px solid var(--line);border-radius:3px;background:rgb(${siColor1101(css2rgb(M.color||'#ffffff').map(x=>x>1?x/255:x),Object.assign({},M,{si1101:Object.assign({lum:1000},o)})).map(x=>Math.round(x*255)).join(',')})"></span></span></div>
+  <p class="note">${t(si1101On(M)?'si1101_note_on':'si1101_note')}</p>`}
+{const f0=dlgMats;dlgMats=function(sel){const r=f0.apply(this,arguments),H=ui.dlg,L=matList(),cur=L.find(M=>M.id===sel)||L[0]||null;if(!H||!cur)return r;
+  const a=$('#mtGr_cpc')||$('#mtGr_tr');const row=a&&a.closest('.fr');if(row&&!$('#si1101H')){let x=row;while(x.nextElementSibling&&!x.nextElementSibling.classList.contains('pg'))x=x.nextElementSibling;x.insertAdjacentHTML('afterend',si1101Html(cur))}
+  const c0=H.click,ch0=H.change;
+  H.click=e=>{const x=e.target.closest&&e.target.closest('[data-mx^="si1101:"]');if(!x)return c0&&c0(e);const k=x.dataset.mx.slice(7);
+    if(si1101(cur)[k]!==undefined)edit(()=>{const M=matList().find(m=>m.id===cur.id);if(M)si1101Set(M,k,'')});dlgMats(cur.id)};
+  H.change=e=>{const f=e.target.dataset&&e.target.dataset.mf;if(!f||!f.startsWith('si1101_'))return ch0&&ch0(e);const k=f.slice(7),v=e.target.value;if(v==='')return;
+    edit(()=>{const M=matList().find(m=>m.id===cur.id);if(M)si1101Set(M,k,v)});dlgMats(cur.id)};return r}}
+/* the element's material when it glows: one layer, of a project material whose luminance is given */
+const si1101Of=e=>{const T=e&&typ(P,e);if(!T||wlOf(T)||T.mid==null)return null;const M=(P.mats||[]).find(m=>m.id===T.mid);return si1101On(M)?M:null};
+/* 3D: the items of such elements, copied, in the glow colour and with normals three long (the shaders' self-lit mark) */
+function si1101Items(items){if(!Array.isArray(items)||!(P.mats||[]).some(si1101On))return items;const C=new Map();
+  return items.map(it=>{if(!it||it.ml||it.ins||!it.t||!it.t.length)return it;const e=IDX.get(it.id);if(!e||e.cat!==it.cat)return it;let M=C.get(e.id);if(M===undefined)C.set(e.id,M=si1101Of(e));if(!M)return it;
+    const t=it.t,n=new Array(t.length),vn=it.n&&it.n.length===t.length?it.n:null;
+    if(vn)for(let i=0;i<t.length;i+=3){const l=Math.hypot(vn[i],vn[i+1],vn[i+2])||1;n[i]=vn[i]/l*3;n[i+1]=vn[i+1]/l*3;n[i+2]=vn[i+2]/l*3}
+    else for(let i=0;i<t.length;i+=9){const ux=t[i+3]-t[i],uy=t[i+4]-t[i+1],uz=t[i+5]-t[i+2],vx=t[i+6]-t[i],vy=t[i+7]-t[i+1],vz=t[i+8]-t[i+2];let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=(Math.hypot(nx,ny,nz)||1)/3;nx/=l;ny/=l;nz/=l;
+      for(let k=0;k<9;k+=3){n[i+k]=nx;n[i+k+1]=ny;n[i+k+2]=nz}}
+    return Object.assign({},it,{c:siColor1101(it.c,M),n,si1101:1})})}
+{const f0=glScene;glScene=function(MS,ver){if(!MS||!Array.isArray(MS.items)||(GLR.scene&&GLR.ver===ver))return f0.apply(this,arguments);
+  const it2=si1101Items(MS.items);return f0.call(this,it2===MS.items?MS:Object.assign({},MS,{items:it2}),ver)}}
+Object.assign(STR,{mt_si1101:['ลักษณะผิว › การเปล่งแสงในตัว (Appearance › Self Illumination)','Appearance › Self Illumination'],mt_silum1101:['ความสว่าง (Luminance)','Luminance'],
+  mt_sifc1101:['สีกรอง (Filter Color)','Filter Color'],mt_sict1101:['อุณหภูมิสี (Color Temperature)','Color Temperature'],si1101_pick:['ค่าตัวอย่าง…','Presets…'],si1101_off:['ไม่เปล่งแสง','Off'],
+  si1101_dim:['เรืองแสงจาง','Dim Glow'],si1101_panel:['แผงไฟด้านหลัง','Backlit Panel'],si1101_screen:['จอ LED','LED Screen'],si1101_lamp:['โคมไฟ','Lamp Shade'],si1101_bulb:['หลอดไฟ','Light Bulb'],
+  si1101_candle:['เปลวเทียน','Candle'],si1101_inc:['หลอดไส้','Incandescent'],si1101_hal:['ฮาโลเจน','Halogen'],si1101_flu:['ฟลูออเรสเซนต์','Fluorescent'],si1101_day:['แสงกลางวัน','Daylight'],
+  si1101_white:['ขาว (ไม่กรอง)','White (no filter)'],si1101_sw:['สีที่เปล่งออก','The colour it glows'],
+  si1101_note:['ใส่ความสว่างมากกว่า 0 แล้วชิ้นงานที่ใช้วัสดุนี้ (ชั้นเดียว) จะเปล่งแสงในมุมมอง 3 มิติแบบสมจริง (Realistic) และภาพเรนเดอร์ เช่น ป้ายไฟ แผงไฟ หรือจอ','Give a luminance above 0 and elements of this material (one layer) glow in 3D views drawn Realistic and in renders, as a lit sign, a light panel or a screen.'],
+  si1101_note_on:['วัสดุนี้เปล่งแสง: ในมุมมองสมจริงและภาพเรนเดอร์ ชิ้นงานที่ใช้วัสดุนี้ไม่มีเงาและสว่างตามความสว่าง สีกรอง และอุณหภูมิสี','This material glows: in Realistic views and renders its elements take no shade and are as bright as the luminance, filter colour and temperature say.']});
+/* ===== 1102 Relief Pattern of a material (V1.1102; Revit: Material Browser › Appearance › Relief Pattern (Bump): the type of pattern and its Amount).
+   A material of the project keeps M.rp1102 {k 'noise'|'speckle'|'waves'|'tiles', a 1–3 (low, medium, high)}, only when given.  In 3D views drawn Realistic,
+   and in renders, an element whose type is of that material (one layer) has its surface bumped by the pattern: the light falls on small hills and grooves as it
+   does in Revit's renders, while its shape, its colour and every drawing stay as they were.  The pattern rides in the realistic shader's kind of material
+   (aK: the look 0–16, plus 17 for each pattern and amount), so the look of the material is kept under it. ===== */
+const RP1102K=['noise','speckle','waves','tiles'];
+const rp1102=M=>{const o=M&&M.rp1102;return o&&typeof o==='object'&&!Array.isArray(o)&&RP1102K.includes(o.k)?{k:o.k,a:[1,2,3].includes(o.a)?o.a:2}:null};
+/* the number added to the shader's kind: 1–12 (pattern by amount), 0 for none */
+const rp1102N=M=>{const o=rp1102(M);return o?RP1102K.indexOf(o.k)*3+o.a:0};
+function rp1102Set(M,k,raw){if(!M)return;const o=rp1102(M)||{k:'noise',a:2};
+  if(k==='k'){if(RP1102K.includes(raw))o.k=raw;else{delete M.rp1102;return}}else if(k==='a'){const n=+raw;if([1,2,3].includes(n))o.a=n;else return;if(!rp1102(M))return}else return;
+  M.rp1102={k:o.k,a:o.a}}
+XC.push(()=>{for(const M of matList()){if(M.rp1102===undefined)continue;const o=rp1102(M);if(o)M.rp1102=o;else delete M.rp1102}});
+/* the Material Browser: Relief Pattern after the Self Illumination */
+function rp1102Html(M){const o=rp1102(M);
+  return`<div class="pg" style="margin:8px -16px 4px;padding-left:16px" id="rp1102H">${t('mt_rp1102')}</div>
+  <div class="fr"><label for="mtRp_k">${t('mt_rpk1102')}</label><select id="mtRp_k" data-mf="rp1102_k"><option value="none">${t('rp1102_none')}</option>${RP1102K.map(k=>`<option value="${k}"${o&&o.k===k?' selected':''}>${t('rp1102_'+k)}</option>`).join('')}</select></div>
+  ${o?`<div class="fr"><label for="mtRp_a">${t('mt_rpa1102')}</label><select id="mtRp_a" data-mf="rp1102_a">${[1,2,3].map(a=>`<option value="${a}"${o.a===a?' selected':''}>${t('rp1102_a'+a)}</option>`).join('')}</select></div>`:''}
+  <p class="note">${t('rp1102_note')}</p>`}
+{const f0=dlgMats;dlgMats=function(sel){const r=f0.apply(this,arguments),H=ui.dlg,L=matList(),cur=L.find(M=>M.id===sel)||L[0]||null;if(!H||!cur)return r;
+  const a=$('#si1101H');let x=a;if(x&&!$('#rp1102H')){while(x.nextElementSibling&&!x.nextElementSibling.classList.contains('pg'))x=x.nextElementSibling;x.insertAdjacentHTML('afterend',rp1102Html(cur))}
+  const ch0=H.change;H.change=e=>{const f=e.target.dataset&&e.target.dataset.mf;if(!f||!f.startsWith('rp1102_'))return ch0&&ch0(e);const k=f.slice(7),v=e.target.value;
+    edit(()=>{const M=matList().find(m=>m.id===cur.id);if(M)rp1102Set(M,k,v)});dlgMats(cur.id)};return r}}
+/* 3D: the items of such elements, copied, with the pattern added to their kind of material */
+const rp1102Of=e=>{const T=e&&typ(P,e);if(!T||wlOf(T)||T.mid==null)return 0;return rp1102N((P.mats||[]).find(m=>m.id===T.mid))};
+function rp1102Items(items){if(!Array.isArray(items)||!(P.mats||[]).some(M=>rp1102(M)))return items;const C=new Map();
+  return items.map(it=>{if(!it||it.ml||it.ins||!it.t||!it.t.length)return it;const e=IDX.get(it.id);if(!e||e.cat!==it.cat)return it;let n=C.get(e.id);if(n===undefined)C.set(e.id,n=rp1102Of(e));if(!n)return it;
+    const b=Math.max(0,Math.min(16,Math.round(+(it.mt||CATMAT[it.cat]||0))||0));return Object.assign({},it,{mt:b+17*n})})}
+{const f0=glScene;glScene=function(MS,ver){if(!MS||!Array.isArray(MS.items)||(GLR.scene&&GLR.ver===ver))return f0.apply(this,arguments);
+  const it2=rp1102Items(MS.items);return f0.call(this,it2===MS.items?MS:Object.assign({},MS,{items:it2}),ver)}}
+Object.assign(STR,{mt_rp1102:['ลักษณะผิว › ลายนูน (Appearance › Relief Pattern)','Appearance › Relief Pattern'],mt_rpk1102:['ชนิดลาย (Type)','Type'],mt_rpa1102:['ความนูน (Amount)','Amount'],
+  rp1102_none:['ไม่มี (เรียบ)','None (smooth)'],rp1102_noise:['ผิวขรุขระ (Noise)','Noise'],rp1102_speckle:['เม็ดละเอียด (Speckle)','Speckle'],rp1102_waves:['ลอน (Waves)','Waves'],rp1102_tiles:['ร่องแผ่น (Tiles)','Tiles'],
+  rp1102_a1:['น้อย','Low'],rp1102_a2:['ปานกลาง','Medium'],rp1102_a3:['มาก','High'],
+  rp1102_note:['ผิวของชิ้นงานที่ใช้วัสดุนี้ (ชั้นเดียว) จะนูนเป็นลายในมุมมอง 3 มิติแบบสมจริง (Realistic) และภาพเรนเดอร์ แสงเงาตกตามลาย รูปทรงและแบบอื่นไม่เปลี่ยน','Elements of this material (one layer) have their surface bumped by the pattern in 3D views drawn Realistic and in renders: the light follows it, while their shape and every drawing stay as they were.']});
+/* ===== 1103 Glossiness and Highlights of a material (V1.1103; Revit: Material Browser › Appearance › Generic: Glossiness 0–100 and Highlights Non-Metallic / Metallic).
+   A material of the project keeps M.gl1103 {g 0–100, m 1 when Metallic}, only when given (unset: the shine of its look, as before).  In 3D views drawn Realistic,
+   and in renders, an element whose type is of that material (one layer) shines as it says: matte at 0, a small sharp highlight and the sky mirrored at 100;
+   Metallic highlights take the colour of the material and mirror more.  It rides in the length of the stored normals (1.05–1.20 non-metallic, 1.26–1.41
+   metallic, in six steps), below the realistic shader's glossy (2) and self-lit (3) marks; a glowing material (V1.1101) stays self-lit. ===== */
+const gl1103=M=>{const o=M&&M.gl1103;return o&&typeof o==='object'&&!Array.isArray(o)&&typeof o.g==='number'&&isFinite(o.g)?{g:Math.round(clamp(o.g,0,100)),m:o.m===1?1:0}:null};
+/* the length of the normals: six steps of glossiness, the metallic ones higher */
+const gl1103Len=M=>{const o=gl1103(M);if(!o)return 0;return(o.m?1.26:1.05)+0.03*Math.round(o.g/20)};
+function gl1103Set(M,k,raw){if(!M)return;const o=gl1103(M);
+  if(k==='g'){const s=String(raw==null?'':raw).trim(),n=parseFloat(s);if(s===''||!isFinite(n)){delete M.gl1103;return}M.gl1103={g:Math.round(clamp(n,0,100)),m:o?o.m:0};if(!M.gl1103.m)delete M.gl1103.m}
+  else if(k==='m'){if(!o)return;M.gl1103={g:o.g};if(raw==='1'||raw===1)M.gl1103.m=1}}
+XC.push(()=>{for(const M of matList()){if(M.gl1103===undefined)continue;const o=gl1103(M);if(o){M.gl1103={g:o.g};if(o.m)M.gl1103.m=1}else delete M.gl1103}});
+/* the Material Browser: Glossiness and Highlights after the Relief Pattern */
+function gl1103Html(M){const o=gl1103(M);
+  return`<div class="pg" style="margin:8px -16px 4px;padding-left:16px" id="gl1103H">${t('mt_gl1103')}</div>
+  <div class="fr"><label for="mtGl_g">${t('mt_glg1103')}</label><span style="display:flex;gap:8px;align-items:center"><input id="mtGl_g" data-mf="gl1103_g" type="number" min="0" max="100" step="10" value="${o?o.g:''}" placeholder="${t('gl1103_auto')}" style="width:110px"><input id="mtGl_r" data-mf="gl1103_g" type="range" min="0" max="100" step="10" value="${o?o.g:50}" aria-label="${t('mt_glg1103')}" style="flex:1"></span></div>
+  ${o?`<div class="fr"><label for="mtGl_m">${t('mt_glm1103')}</label><select id="mtGl_m" data-mf="gl1103_m"><option value="0"${o.m?'':' selected'}>${t('gl1103_nm')}</option><option value="1"${o.m?' selected':''}>${t('gl1103_me')}</option></select></div>`:''}
+  <p class="note">${t(o?'gl1103_note':'gl1103_note0')}</p>`}
+{const f0=dlgMats;dlgMats=function(sel){const r=f0.apply(this,arguments),H=ui.dlg,L=matList(),cur=L.find(M=>M.id===sel)||L[0]||null;if(!H||!cur)return r;
+  let x=$('#rp1102H')||$('#si1101H');if(x&&!$('#gl1103H')){while(x.nextElementSibling&&!x.nextElementSibling.classList.contains('pg'))x=x.nextElementSibling;x.insertAdjacentHTML('afterend',gl1103Html(cur))}
+  const ch0=H.change;H.change=e=>{const f=e.target.dataset&&e.target.dataset.mf;if(!f||!f.startsWith('gl1103_'))return ch0&&ch0(e);const k=f.slice(7),v=e.target.value;
+    edit(()=>{const M=matList().find(m=>m.id===cur.id);if(M)gl1103Set(M,k,v)});dlgMats(cur.id)};return r}}
+/* 3D: the items of such elements, copied, with normals of that length */
+const gl1103Of=e=>{const T=e&&typ(P,e);if(!T||wlOf(T)||T.mid==null)return 0;return gl1103Len((P.mats||[]).find(m=>m.id===T.mid))};
+function gl1103Items(items){if(!Array.isArray(items)||!(P.mats||[]).some(M=>gl1103(M)))return items;const C=new Map();
+  return items.map(it=>{if(!it||it.ml||it.ins||!it.t||!it.t.length||it.a<1)return it;const e=IDX.get(it.id);if(!e||e.cat!==it.cat)return it;let s=C.get(e.id);if(s===undefined)C.set(e.id,s=gl1103Of(e));if(!s)return it;
+    const t=it.t,n=new Array(t.length),vn=it.n&&it.n.length===t.length?it.n:null;
+    if(vn)for(let i=0;i<t.length;i+=3){const l=(Math.hypot(vn[i],vn[i+1],vn[i+2])||1)/s;n[i]=vn[i]/l;n[i+1]=vn[i+1]/l;n[i+2]=vn[i+2]/l}
+    else for(let i=0;i<t.length;i+=9){const ux=t[i+3]-t[i],uy=t[i+4]-t[i+1],uz=t[i+5]-t[i+2],vx=t[i+6]-t[i],vy=t[i+7]-t[i+1],vz=t[i+8]-t[i+2];let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=(Math.hypot(nx,ny,nz)||1)/s;nx/=l;ny/=l;nz/=l;
+      for(let k=0;k<9;k+=3){n[i+k]=nx;n[i+k+1]=ny;n[i+k+2]=nz}}
+    return Object.assign({},it,{n,gl1103:s})})}
+{const f0=glScene;glScene=function(MS,ver){if(!MS||!Array.isArray(MS.items)||(GLR.scene&&GLR.ver===ver))return f0.apply(this,arguments);
+  const it2=gl1103Items(MS.items);return f0.call(this,it2===MS.items?MS:Object.assign({},MS,{items:it2}),ver)}}
+Object.assign(STR,{mt_gl1103:['ลักษณะผิว › ความมันเงา (Appearance › Glossiness)','Appearance › Glossiness'],mt_glg1103:['ความมันเงา (Glossiness)','Glossiness'],mt_glm1103:['แสงสะท้อนจุด (Highlights)','Highlights'],
+  gl1103_auto:['ตามลักษณะผิว','By its look'],gl1103_nm:['ไม่ใช่โลหะ (Non-Metallic)','Non-Metallic'],gl1103_me:['โลหะ (Metallic)','Metallic'],
+  gl1103_note0:['เว้นว่าง: เงาตามลักษณะผิวของวัสดุเหมือนเดิม ใส่ 0 (ด้าน) ถึง 100 (มันวาว) แล้วชิ้นงานที่ใช้วัสดุนี้ (ชั้นเดียว) จะเงาตามนั้นในมุมมองสมจริงและภาพเรนเดอร์','Empty: the shine of the material\'s look, as before. Give 0 (matte) to 100 (polished) and elements of this material (one layer) shine so in Realistic views and renders.'],
+  gl1103_note:['ในมุมมองสมจริงและภาพเรนเดอร์: 0 ด้านไม่มีแสงสะท้อน 100 มีจุดสะท้อนแสงคมและสะท้อนท้องฟ้า แบบโลหะจุดสะท้อนเป็นสีของวัสดุและสะท้อนมากกว่า ล้างช่องเพื่อกลับไปใช้ตามลักษณะผิว','In Realistic views and renders: 0 is matte, 100 has a small sharp highlight and mirrors the sky; Metallic highlights take the material\'s colour and mirror more. Clear the box to go back to the look\'s shine.']});
+/* ===== 1104 Add to Set (V1.1104; Revit: Manage › Design Options › Add to Set: elements of one design option put into other options of the same set, ticked in a list).
+   With elements of one option set selected, its card in Design Options has Add to Set: a box ticks the other options of the set, and each ticked option gets its own
+   copy of them in the same place (an element here belongs to one option, so "in several options" is one copy in each, as Revit keeps them apart when edited).
+   Hosted doors and windows go with their walls; tags with their elements.  One undo takes it all back. ===== */
+/* the set the selection is in: every selected element in an option, all options of one set */
+function dop1104Set(sel){const L=sel.filter(e=>e&&P.els.includes(e)&&!e.host);if(!L.length||!L.every(e=>e.dop))return null;const d=dopOf(L[0].dop);if(!d)return null;
+  return L.every(e=>{const q=dopOf(e.dop);return q&&q.S===d.S})?{S:d.S,els:L,from:new Set(L.map(e=>e.dop))}:null}
+/* copy the elements into each option: returns how many were made */
+function dop1104Add(els,opts){let n=0;const was=P.doa;delete P.doa;
+  for(const oid of opts){if(!dopOf(oid))continue;const nw=cloneIds(els.map(e=>e.id));for(const k of nw){const x=IDX.get(k);if(x&&P.els.includes(x)&&!x.host){x.dop=oid;n++}}}
+  if(was)P.doa=was;IDX=indexProject(P);return n}
+function dlgDopAdd1104(){const sel=[...ui.sel].map(id=>IDX.get(id)),R=dop1104Set(sel);if(!R){toast(t('dop1104_none'),5000);return}const {S,els,from}=R;
+  const body=`<p class="note">${t('dop1104_intro',els.length,esc(S.name))}</p>`+S.opts.map(o=>`<label class="kv" style="justify-content:flex-start;gap:8px"><input type="checkbox" data-dao="${esc(o.id)}"${from.has(o.id)?' disabled checked':''}> ${esc(o.name)}${S.prim===o.id?' <span class="note">('+t('do_prim')+')</span>':''}${from.has(o.id)?' <span class="note">'+t('dop1104_in')+'</span>':''}</label>`).join('');
+  openDlg(t('a_dopadd1104'),body,`<span style="flex:1"></span><button class="btn" data-dax="back">${t('cancel')}</button><button class="btn primary" data-dax="ok">${t('ok')}</button>`,{
+    click(e){const b=e.target.closest('[data-dax]');if(!b)return;if(b.dataset.dax==='back'){dlgDopts();return}
+      const opts=[...document.querySelectorAll('#dlg input[data-dao]')].filter(i=>i.checked&&!i.disabled).map(i=>i.dataset.dao);if(!opts.length){toast(t('dop1104_pick'));return}
+      let n=0;edit(()=>{n=dop1104Add(els,opts)});toast(t('dop1104_done',n,opts.length),5000);dlgDopts()}})}
+XA.dopadd1104=dlgDopAdd1104;
+{const f0=dlgDopts;dlgDopts=function(){const r=f0.apply(this,arguments),H=ui.dlg;if(!H)return r;const R=dop1104Set([...ui.sel].map(id=>IDX.get(id)));
+  if(R){const a=document.querySelector(`#dlg [data-dox="accept:${R.S.id}"]`);if(a)a.insertAdjacentHTML('beforebegin',`<button class="btn" data-dox="addset1104:${esc(R.S.id)}" title="${esc(t('dop1104_tip'))}">${t('a_dopadd1104')} (${R.els.length})…</button>`)}
+  const c0=H.click;H.click=e=>{const b=e.target.closest&&e.target.closest('[data-dox^="addset1104:"]');if(!b)return c0&&c0(e);dlgDopAdd1104()};return r};XA.dopts=dlgDopts}
+Object.assign(STR,{a_dopadd1104:['เพิ่มเข้าทางเลือกอื่น (Add to Set)','Add to Set'],
+  dop1104_intro:['ใส่ {0} ชิ้นที่เลือกลงในทางเลือกอื่นของชุด “{1}” ที่ติ๊ก: แต่ละทางเลือกได้สำเนาของตัวเองที่ตำแหน่งเดิม (แก้ในทางเลือกหนึ่งไม่กระทบอีกทางเลือก) ประตูหน้าต่างไปพร้อมผนัง','Put the {0} selected elements into the ticked options of the set “{1}”: each option gets its own copy in the same place (editing it in one option leaves the others), doors and windows go with their walls'],
+  dop1104_in:['· ที่เลือกอยู่ในทางเลือกนี้','· the selection is in this option'],dop1104_pick:['ติ๊กอย่างน้อยหนึ่งทางเลือก','Tick at least one option'],
+  dop1104_done:['เพิ่ม {0} ชิ้นเข้า {1} ทางเลือกแล้ว','{0} elements added to {1} options'],
+  dop1104_none:['เลือกชิ้นงานที่อยู่ในทางเลือกของชุดเดียวกันก่อน','Select elements that are in options of one set first'],
+  dop1104_tip:['ใส่ที่เลือกลงในทางเลือกอื่นของชุดนี้ด้วย (Revit: Add to Set)','Put the selection into other options of this set too (Revit: Add to Set)']});
+/* ===== 1105 Merge Leaders of a multi-reference tag (V1.1105; Revit 2022+: a tag of several elements, Properties › Merge Leaders).
+   A tag naming more elements (V1.368, d.hs368) draws a leader to each from the tag.  With d.ml1105 = 1 the others branch off the tag's own leader halfway
+   along it, so the leaders leave the tag as one line and fan out to the elements, as Revit draws merged leaders.  Hits and selection follow the drawn lines. ===== */
+const ML1105_T=0.5;          // where on the tag's own leader the others branch off: half of its length
+/* the branch point: on the leader from where it leaves the tag to the main element */
+function ml1105At(v,d,sc){const G=tagGeo(d,v);if(!G)return null;const s=hsFrom368(d,G,G.a,sc||v.scale||100);if(!s)return null;return[s[0]+(G.a[0]-s[0])*ML1105_T,s[1]+(G.a[1]-s[1])*ML1105_T]}
+{const f0=hsLeads368;hsLeads368=function(v,d,sc){const L=f0.apply(this,arguments);if(!d||!d.ml1105||!L.length)return L;const J=ml1105At(v,d,sc);if(!J)return L;
+  return L.map(([s,a])=>[J,a]).filter(([s,a])=>Math.hypot(a[0]-s[0],a[1]-s[1])>1)}}
+/* Properties: Merge Leaders on a tag that names more than one element */
+XP.push((c,els)=>c==='tag'&&els.length&&els.every(d=>hsList368(d).length)?PR.chk('ml1105','p_ml1105',els.every(d=>!!d.ml1105)):'');
+XF.push((cat,o,key,raw)=>{if(cat!=='tag'||key!=='ml1105')return false;if(raw===true||raw==='1'||raw===1)o.ml1105=1;else delete o.ml1105;return true});
+XC.push(()=>{for(const d of P.ann||[]){if(d.ml1105===undefined)continue;if(d.cat!=='tag'||!d.ml1105)delete d.ml1105;else d.ml1105=1}});
+Object.assign(STR,{p_ml1105:['รวมเส้นชี้ (Merge Leaders)','Merge Leaders']});
+/* ===== 1106 A wall attached to something it does not stand under (Revit warning: "Highlighted walls are attached to, but miss, the highlighted targets.").
+   A wall whose top (or base) is attached to a roof, a floor, a ceiling or a beam (e.attT / e.attB) follows it only where it stands under (on) it; past the
+   target's outline it keeps its own height, which is seldom what was meant.  Review Warnings lists each such wall with its target to select and show, and how
+   much of the wall's length misses it.  Arc and sketched walls are left out. */
+/* the length of the wall's middle line that is not under (on) the target's outline, mm */
+function attMiss1106(Q,e,id,under){const T=attTarget(Q,id);if(!T)return 0;let S;try{S=attSurf(Q,T,under)}catch(x){return 0}if(!S||!Array.isArray(S.poly)||S.poly.length<3)return 0;
+  const L=Math.hypot(e.x2-e.x1,e.y2-e.y1);if(!(L>1))return 0;const ux=(e.x2-e.x1)/L,uy=(e.y2-e.y1)/L,D=[0,L,...lineCuts(e.x1,e.y1,ux,uy,L,S.poly)].sort((a,b)=>a-b);let m=0;
+  for(let i=1;i<D.length;i++){const a=D[i-1],b=D[i];if(b-a<1e-4)continue;const c=(a+b)/2;if(!inPoly(e.x1+ux*c,e.y1+uy*c,S.poly))m+=b-a}return m}
+{const f0=warnings;warnings=(Q,r)=>{const out=f0(Q,r);
+  for(const e of Q.els){if(e.cat!=='wall'||(!e.attT&&!e.attB)||!isFinite(e.x1+e.y1+e.x2+e.y2)||e.arc||e.bul||Array.isArray(e.pts))continue;
+    for(const [k,under] of [['attT',true],['attB',false]]){if(!e[k])continue;let m=0;try{m=attMiss1106(Q,e,e[k],under)}catch(x){m=0}if(m>5)out.push({k:'attmiss1106',ids:[e.id,e[k]],a:String(Math.round(m))})}}
+  return out}}
+{const i=WARN_K.indexOf('jsep');WARN_K.splice(i<0?WARN_K.length:i+1,0,'attmiss1106')}
+Object.assign(STR,{wn_attmiss1106:['ผนังที่ไฮไลต์ยึดกับเป้าหมายที่ไฮไลต์ แต่ไม่อยู่ใต้ (บน) เป้าหมาย (Highlighted walls are attached to, but miss, the highlighted targets): พลาด {0} มม. ของความยาวผนัง','Highlighted walls are attached to, but miss, the highlighted targets ({0} mm of the wall\'s length)']});
+/* ===== 1107 Areas with the same number (Revit warning: "Elements have duplicate "Number" values" for Areas, as for Rooms and Spaces).
+   Areas are numbered within their area scheme (nextAreaNumber), so two areas of one scheme with the same Number are counted apart in the area schedules and
+   tags but read as one; Review Warnings lists them with the number, to select and show.  Areas of different schemes may share a number (Gross 1, Rentable 1). */
+{const f0=warnings;warnings=(Q,r)=>{const out=f0(Q,r),by=new Map();
+  for(const e of Q.els){if(e.cat!=='area'||e.gx)continue;const n=String(e.number==null?'':e.number).trim();if(!n)continue;const k=String(e.scheme||'')+'|'+n;(by.get(k)||by.set(k,[]).get(k)).push(e.id)}
+  for(const [k,ids] of by)if(ids.length>1)out.push({k:'areano1107',ids,a:k.slice(k.indexOf('|')+1)});
+  return out}}
+{const i=WARN_K.indexOf('roomno');WARN_K.splice(i<0?WARN_K.length:i+1,0,'areano1107')}
+Object.assign(STR,{wn_areano1107:['พื้นที่ (Area) ในแผนพื้นที่เดียวกันมีหมายเลข (Number) ซ้ำกัน: {0}','Areas have duplicate "Number" values: {0}']});
+/* ===== 1108 Rebar placed completely outside its host (Revit warning: "Rebar is placed completely outside of its host.").
+   A sketched rebar set (cat 'rebar', section 501) keeps its bars in its host's own frame, so a sketch drawn or edited off the host can leave every bar outside
+   the concrete: still scheduled and counted in the BOQ but in no concrete.  Each bar is walked in steps of 50 mm against
+   the host's plan outline (rbs501Loop) and height (zRange); a set none of whose bars reaches inside is listed with its host in Review Warnings. */
+function rbout1108(Q,e){const h=rbs501Host(Q,e);if(!h)return false;const B=rbs501Set(Q,e);if(!B.length)return false;const L=rbs501Loop(Q,h),zr=zRange(Q,h);
+  if(!Array.isArray(L)||L.length<3||!zr||!isFinite(zr[0]+zr[1]))return false;const t=1;let m=0;
+  for(const b of B)for(let i=1;i<b.p.length;i++){const A=b.p[i-1],C=b.p[i],n=Math.min(400,Math.max(1,Math.ceil(Math.hypot(C[0]-A[0],C[1]-A[1],C[2]-A[2])/50)));
+    for(let k=0;k<=n;k++){const s=k/n,x=A[0]+(C[0]-A[0])*s,y=A[1]+(C[1]-A[1])*s,z=A[2]+(C[2]-A[2])*s;if(z>=zr[0]-t&&z<=zr[1]+t&&inPoly(x,y,L))return false;if(++m>40000)return false}}
+  return true}
+{const f0=warnings;warnings=(Q,r)=>{const out=f0(Q,r);
+  for(const e of Q.els)if(e.cat==='rebar'&&rbout1108(Q,e))out.push({k:'rbout1108',ids:[e.id,e.host]});
+  return out}}
+{const i=WARN_K.indexOf('attmiss1106');WARN_K.splice(i<0?WARN_K.length:i+1,0,'rbout1108')}
+Object.assign(STR,{wn_rbout1108:['เหล็กเสริม (Rebar) อยู่นอกชิ้นงานที่เป็นโฮสต์ทั้งหมด','Rebar is placed completely outside of its host.']});
+/* ===== 1109 Lines and MEP runs slightly off axis (Revit warnings: "Line is slightly off axis and may cause inaccuracies." for model, detail, room/space
+   separation, area boundary lines and reference planes; "Element is slightly off axis" for ducts, pipes, cable trays, conduits, railings and wall footings).
+   Section 'offaxis' of warnings() looked at walls, beams and grids only.  A run drawn 0.0005°–0.2° away from the x or y axis (and at least 500 mm long in plan)
+   is listed with its angle, as for walls; a line in a view (detail line) is listed by its own id in P.ann. */
+const OFFLN1109=['mline','dline','rsep','ssep','aline','rplane'],OFFEL1109=['duct','pipe','tray','conduit','railing','wfoot'];
+function offAng1109(e){if(!e||![e.x1,e.y1,e.x2,e.y2].every(x=>typeof x==='number'&&isFinite(x)))return null;const dx=e.x2-e.x1,dy=e.y2-e.y1;if(Math.hypot(dx,dy)<500)return null;
+  const a=Math.atan2(Math.abs(dy),Math.abs(dx))*180/Math.PI,d=Math.min(a,90-a);return d>0.0005&&d<0.2?d:null}
+{const f0=warnings;warnings=(Q,r)=>{const out=f0(Q,r);
+  for(const e of Q.els){if(e.gx)continue;const ln=OFFLN1109.includes(e.cat);if(!ln&&!OFFEL1109.includes(e.cat))continue;const d=offAng1109(e);if(d!=null)out.push({k:ln?'offln1109':'offaxis',ids:[e.id],a:d.toFixed(3)})}
+  for(const d of Q.ann||[])if(d.cat==='dline'){const g=offAng1109(d);if(g!=null)out.push({k:'offln1109',ids:[d.id],a:g.toFixed(3)})}
+  return out}}
+{const i=WARN_K.indexOf('offaxis');WARN_K.splice(i<0?WARN_K.length:i+1,0,'offln1109')}
+Object.assign(STR,{wn_offln1109:['เส้นเอียงจากแนวแกนเล็กน้อย ({0}°) อาจทำให้ระยะคลาดเคลื่อน','Line is slightly off axis ({0}°) and may cause inaccuracies.']});
+/* ===== 1110 Sketch lines slightly off axis (Revit warning: "Line in Sketch is slightly off axis and may cause inaccuracies.").
+   The boundary sketch of a floor, roof, ceiling, shaft, building pad, toposolid subregion or beam system, and of a filled region in a view, is checked edge by
+   edge (the closing edge too) as section 1109 checks lines: an edge 500 mm or longer drawn 0.0005°–0.2° away from the x or y axis lists the element once, with
+   the angle of its worst edge. */
+const OFFSK1110=['floor','roof','ceiling','shaft','pad','subreg','bsys'];
+function offSk1110(pts){if(!Array.isArray(pts)||pts.length<2)return null;let w=null;
+  for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];if(!Array.isArray(a)||!Array.isArray(b)||(pts.length===2&&i===1))continue;
+    const d=offAng1109({x1:+a[0],y1:+a[1],x2:+b[0],y2:+b[1]});if(d!=null&&(w==null||d>w))w=d}
+  return w}
+{const f0=warnings;warnings=(Q,r)=>{const out=f0(Q,r);
+  for(const e of Q.els){if(e.gx||!OFFSK1110.includes(e.cat))continue;const d=offSk1110(e.pts);if(d!=null)out.push({k:'offsk1110',ids:[e.id],a:d.toFixed(3)})}
+  for(const d of Q.ann||[])if(d.cat==='region'){const g=offSk1110(d.pts);if(g!=null)out.push({k:'offsk1110',ids:[d.id],a:g.toFixed(3)})}
+  return out}}
+{const i=WARN_K.indexOf('offln1109');WARN_K.splice(i<0?WARN_K.length:i+1,0,'offsk1110')}
+Object.assign(STR,{wn_offsk1110:['เส้นในภาพร่าง (Sketch) เอียงจากแนวแกนเล็กน้อย ({0}°) อาจทำให้ระยะคลาดเคลื่อน','Line in Sketch is slightly off axis ({0}°) and may cause inaccuracies.']});
+/* ===== 1111 Revit's default keyboard shortcuts for groups and worksharing.
+   Revit ships two-letter shortcuts for working with groups: EG Edit Group, FG Finish Group, CG Cancel Group, EX Exclude, RA Restore All Excluded, AD Attach
+   Detail Group, MP Move to Project, and ER Editing Requests.  The commands were here (Modify | Model Groups, Edit Group mode, Collaborate) but only on the
+   ribbon; their keys go into SHORT0 (section 'keys'), so they type as the others do, show in Keyboard Shortcuts (KS) and can be changed or removed there. */
+/* ===== 1112 Revit's default keyboard shortcuts for working inside a group: AP Add to Group, RG Remove from Group (both in Edit Group mode) and RB Restore
+   Excluded Member, after the eight of section 1111; entries in SHORT0, so Keyboard Shortcuts (KS) lists them and they can be changed there.
+   As in Revit, Add and Remove are taken only in Edit Group mode: outside it (by key or otherwise) a note says to start Edit Group first. */
+{const f0=setTool;setTool=function(tl){if((tl==='gadd'||tl==='grem')&&!ui.ge){toast(t('gek1112'));return}return f0.apply(this,arguments)}}          // as in Revit: only in Edit Group
+Object.assign(STR,{gek1112:['เพิ่มเข้ากลุ่ม/เอาออกจากกลุ่ม ใช้ได้ในโหมดแก้ไขกลุ่ม (EG) เท่านั้น','Add and Remove work in Edit Group mode (EG) only']});
+/* ===== 1113 Halftone/Underlay: the underlay's Weight and Apply Halftone (Revit: Manage › Additional Settings › Halftone/Underlay › Underlay: Weight, Pattern,
+   Apply Halftone).  The underlay was always drawn in thin lines (1 px) and pale.  Weight 'Thin Lines' keeps that; 'As in the View' (P.ulw1113 'own') keeps each
+   line's own weight.  Apply Halftone off (P.ulh1113 0) draws the underlay's lines in the ink colour, not pale (its fills stay pale, its pattern applies).
+   Both are project settings, as Brightness and Pattern are; ulCtx (the underlay's painter) reads them. */
+XC.push(()=>{if(P.ulw1113!=null&&P.ulw1113!=='own')delete P.ulw1113;if(P.ulh1113!=null&&P.ulh1113!==0)delete P.ulh1113});
+Object.assign(STR,{hts_w1113:['น้ำหนักเส้น (Weight)','Weight'],hts_wt1113:['เส้นบาง (Thin Lines)','Thin Lines'],hts_wo1113:['ตามมุมมอง','As in the View'],
+  hts_h1113:['ทำจาง (Apply Halftone)','Apply Halftone']});
+/* ===== 1114 Floor Elevation at Top / Bottom / Top Core / Bottom Core (Revit: a floor's Properties › Dimensions, read only, and the same fields in schedules).
+   The heights come from the floor as it stands (zRange: a sloped floor gives its highest top and lowest underside); the core is found in the floor type's
+   layers, listed top first (a layer with c set is core); a type without layers is all core.  Beams have Elevation at Top and Bottom already (V1.559). */
+function flEl1114(Q,e){const z=zRange(Q,e);if(!z||!isFinite(z[0]+z[1]))return null;const T=typ(Q,e)||{},L=wlOf(T),W=z[1]-z[0];let ct=z[1],cb=z[0];
+  if(L&&L.some(l=>l.c)){const tot=L.reduce((s,l)=>s+(+l.t||0),0)||W,k=W/tot;let o=z[1],first=true;for(const l of L){const tt=(+l.t||0)*k;if(l.c){if(first){ct=o;first=false}cb=o-tt}o-=tt}}
+  return{t:z[1],b:z[0],ct,cb}}
+const FLEL1114=[['t','p_flt1114'],['b','p_flb1114'],['ct','p_flct1114'],['cb','p_flcb1114']];
+{const f0=catRows;catRows=(cat,els,isNew)=>{let h=f0(cat,els,isNew);if(cat!=='floor'||isNew||els.length!==1)return h;const E=flEl1114(P,els[0]);if(!E)return h;
+  const rows=FLEL1114.map(([k,l])=>PR.ro(l,fmtLen(Math.round(E[k]))+' '+unitName())).join(''),g=`<div class="pg">${t('g_dims')}</div>`,i=h.indexOf(g);
+  return i<0?h+g+rows:h.slice(0,i+g.length)+rows+h.slice(i+g.length)}}
+{const f0=sfAll;sfAll=(Q,cat,tr)=>{const F=f0(Q,cat,tr);if(cat!=='floor')return F;
+  for(const [k,l] of FLEL1114)F.push({k:'flel1114'+k,l:tr(l)+' (mm)',g:e=>{const E=flEl1114(Q,e);return E?Math.round(E[k]):''},grp:'i',num:1,dec:0});return F}}
+Object.assign(STR,{p_flt1114:['ระดับผิวบน (Elevation at Top)','Elevation at Top'],p_flb1114:['ระดับผิวล่าง (Elevation at Bottom)','Elevation at Bottom'],
+  p_flct1114:['ระดับบนของแกน (Elevation at Top Core)','Elevation at Top Core'],p_flcb1114:['ระดับล่างของแกน (Elevation at Bottom Core)','Elevation at Bottom Core']});
+/* ===== 1116 Survey elevations, and foundations' elevations (Revit: a floor's Elevation at Top Survey and Elevation at Bottom Survey; an isolated or wall
+   foundation's Elevation at Top, Elevation at Bottom and their Survey values, all read only, in Properties › Dimensions and in schedules).
+   The survey value adds the Survey Point's elevation (shcSz, as a spot elevation with origin Survey Point does) to the project value of section 1114. */
+const FDN1115=['footing','wfoot'];
+function el1115(Q,e){const z=zRange(Q,e);if(!z||!isFinite(z[0]+z[1]))return null;const s=(typeof shcSz==='function'?+shcSz():0)||0;return{t:z[1],b:z[0],ts:z[1]+s,bs:z[0]+s}}
+const SVR1115=[['ts','p_flts1115'],['bs','p_flbs1115']],FDR1115=[['t','p_flt1114'],['b','p_flb1114'],['ts','p_flts1115'],['bs','p_flbs1115']];
+{const f0=catRows;catRows=(cat,els,isNew)=>{let h=f0(cat,els,isNew);const fl=cat==='floor',fd=FDN1115.includes(cat);if((!fl&&!fd)||isNew||els.length!==1)return h;const E=el1115(P,els[0]);if(!E)return h;
+  const R=(fl?SVR1115:FDR1115).map(([k,l])=>PR.ro(l,fmtLen(Math.round(E[k]))+' '+unitName())).join('');
+  if(fl){const a=`<label>${t('p_flcb1114')}</label>`,i=h.indexOf(a);if(i>=0){const j=h.indexOf('</div></div>',i);if(j>=0)return h.slice(0,j+12)+R+h.slice(j+12)}}
+  const g=`<div class="pg">${t('g_dims')}</div>`,i=h.indexOf(g);return i<0?h+g+R:h.slice(0,i+g.length)+R+h.slice(i+g.length)}}
+{const f0=sfAll;sfAll=(Q,cat,tr)=>{const F=f0(Q,cat,tr),fl=cat==='floor';if(!fl&&!FDN1115.includes(cat))return F;
+  for(const [k,l] of fl?SVR1115:FDR1115)F.push({k:'el1115'+k,l:tr(l)+' (mm)',g:e=>{const E=el1115(Q,e);return E?Math.round(E[k]):''},grp:'i',num:1,dec:0});return F}}
+Object.assign(STR,{p_flts1115:['ระดับผิวบนตามหมุดสำรวจ (Elevation at Top Survey)','Elevation at Top Survey'],p_flbs1115:['ระดับผิวล่างตามหมุดสำรวจ (Elevation at Bottom Survey)','Elevation at Bottom Survey']});
+/* ===== 1117 Estimated Reinforcement Volume and Reinforcement Volume (Revit: a concrete host's Estimated Reinforcement Volume, and a rebar's, area
+   reinforcement's or path reinforcement's Reinforcement Volume, read only, in Properties and in schedules, in cm³ as Revit's Reinforcement Volume unit).
+   The volume is the bars' cut lengths (QTY rbm, the lengths behind the rebar weight) times their sections; a host adds its own bars and those of the
+   sketched rebar, area and path reinforcement it hosts. */
+const RBK1117=['rebar','areinf','pinf'];let RBC1117=null;
+function rv1117(M,e){const o=M&&e&&M.get(e.id),m=o&&o.rbm;if(!m)return 0;let v=0;for(const d in m)v+=(+m[d]||0)/10*Math.PI*((+d||0)/10)**2/4;return v}          // cm³
+function rbKids1117(Q,hid){if(!RBC1117||RBC1117.els!==Q.els||RBC1117.v!==VER||RBC1117.n!==Q.els.length){const m=new Map();for(const x of Q.els)if(RBK1117.includes(x.cat)&&x.host!=null)(m.get(x.host)||m.set(x.host,[]).get(x.host)).push(x);RBC1117={els:Q.els,v:VER,n:Q.els.length,m}}return RBC1117.m.get(hid)||[]}
+function erv1117(Q,M,h){let v=rv1117(M,h);for(const x of rbKids1117(Q,h.id))v+=rv1117(M,x);return v}
+const RBH1117=c=>['column','beam','floor','footing','wfoot','wall'].includes(c);
+const rvTxt1117=v=>(Math.round(v*10)/10).toFixed(1)+' cm³';
+{const f0=catRows;catRows=(cat,els,isNew)=>{let h=f0(cat,els,isNew);const host=RBH1117(cat),own=RBK1117.includes(cat);if((!host&&!own)||isNew||!els.length||!els.every(x=>x.cat===cat))return h;
+  if(cat==='wall'&&els.some(x=>(typ(P,x)||{}).kind==='curtain'))return h;const M=QTY();let v=0;for(const e of els)v+=host?erv1117(P,M,e):rv1117(M,e);
+  const R=PR.ro(host?'p_erv1117':'p_rv1117',rvTxt1117(v)),a=`<label>${t('p_rbkg')}</label>`;let i=h.indexOf(a);
+  if(i<0){const b=`<label for="p_rb_on">`;i=h.indexOf(b)}
+  if(i>=0){const j=h.indexOf('</div></div>',i);if(j>=0)return h.slice(0,j+12)+R+h.slice(j+12)}
+  return h+PR.grp('g_structural')+R}}
+{const f0=sfAll;sfAll=(Q,cat,tr)=>{const F=f0(Q,cat,tr),host=RBH1117(cat),own=RBK1117.includes(cat);if(!host&&!own)return F;
+  F.push({k:host?'erv1117':'rv1117',l:tr(host?'p_erv1117':'p_rv1117')+' (cm³)',g:(e,X)=>{const M=X&&X.Q||(Q===P?QTY():null);if(!M)return'';const v=host?erv1117(Q,M,e):rv1117(M,e);return Math.round(v*10)/10},grp:'i',num:1,dec:1,sum:1});return F}}
+Object.assign(STR,{p_erv1117:['ปริมาตรเหล็กเสริมโดยประมาณ (Estimated Reinforcement Volume)','Estimated Reinforcement Volume'],p_rv1117:['ปริมาตรเหล็กเสริม (Reinforcement Volume)','Reinforcement Volume']});
+/* ===== 1118 Rebar Shape Code (Revit: a rebar shape is named by its code, BS 8666 / ISO 3766 style: 00 straight, 11 one 90° bend, 21 a U of two 90° bends,
+   51 a closed link; other shapes 99).  The bar schedule (dialog, schedule view and CSV) gets a Shape Code column after Shape, and a sketched rebar shows
+   its Shape Code in Properties after Shape.  A bar's code comes from its bent line (bends between its segments) and its end hooks (90° hooks count as
+   bends when the line does not already hold their legs); ties and stirrups, and closed sketched bars, are 51; bends or hooks of other angles are 99.  Nothing new is saved and the marks do not change. */
+function sc1118(b){if(!b||!Array.isArray(b.p)||b.p.length<2)return'99';if(b.k==='t'||b.k==='i')return'51';const p=b.p,V=[];
+  for(let i=1;i<p.length;i++){const d=[p[i][0]-p[i-1][0],p[i][1]-p[i-1][1],(p[i][2]||0)-(p[i-1][2]||0)],l=Math.hypot(d[0],d[1],d[2]);if(l>1)V.push(d.map(x=>x/l))}
+  if(!V.length)return'99';const a=p[0],z=p[p.length-1];if(p.length>3&&Math.hypot(a[0]-z[0],a[1]-z[1],(a[2]||0)-(z[2]||0))<1)return'51';
+  let bends=0;for(let i=1;i<V.length;i++){const c=V[i-1][0]*V[i][0]+V[i-1][1]*V[i][1]+V[i-1][2]*V[i][2];if(c>0.996)continue;if(Math.abs(c)>0.17)return'99';bends++}
+  const hk=(b.hk||[]).filter(x=>+x);if(hk.some(x=>+x!==90))return'99';const n=bends||hk.length;          // the hook legs are in the bent line when it has them
+  if(n===0)return'00';if(n===1)return'11';
+  if(n===2){if(bends===2)return V[0][0]*V[V.length-1][0]+V[0][1]*V[V.length-1][1]+V[0][2]*V[V.length-1][2]<-0.99?'21':'99';if(bends===0)return'21';return'99'}
+  return'99'}
+/* the code of each schedule row: the code of its first bar (rows group bars of one size, shape and lengths) */
+{const f0=rbSched;rbSched=function(Q){const rows=f0.apply(this,arguments);if(!rows.length)return rows;const B=new Map(),bars=id=>{if(!B.has(id)){const e=(Q===P?IDX.get(id):null)||Q.els.find(x=>x.id===id);let L=[],lap=40;try{const R=e&&rbOf(e);if(R){L=rbSet(Q,e);lap=R.lap}}catch(err){}B.set(id,{L,lap})}return B.get(id)},
+    shOf=b=>(b.k==='t'||b.k==='i')?'tie':(b.hk[0]?1:0)+(b.hk[1]?1:0)===2?'hk2':b.hk[0]||b.hk[1]?'hk1':'str';
+  for(const r of rows){let c=null;try{for(const id of r.hosts){const X=bars(id);for(const b of X.L){if(b.d!==r.d||shOf(b)!==r.shape)continue;if(Math.abs(rbCut(b,X.lap).total-r.cut)>60)continue;c=sc1118(b);break}if(c)break}}catch(err){}
+    r.sc1118=c||(r.shape==='tie'?'51':r.shape==='str'?'00':'99')}return rows}}
+{const f0=dlgRbSched;dlgRbSched=function(){f0.apply(this,arguments);const tb=$('#dlg .tbl');if(!tb)return;const hr=tb.querySelector('thead tr');if(!hr||hr.querySelector('.sc1118'))return;
+  const H=[...hr.children],k=H.findIndex(x=>x.textContent===t('rs_shape'));if(k<0)return;const S=rbSched(P);
+  H[k].insertAdjacentHTML('afterend',`<th class="sc1118">${esc(t('rs_sc1118'))}</th>`);
+  for(const tr of tb.querySelectorAll('tbody tr')){const i=tr.dataset.rs;if(i!==undefined){const r=S[+i],c=tr.children[k];if(c)c.insertAdjacentHTML('afterend',`<td class="sc1118">${esc(r?r.sc1118:'')}</td>`)}else{const td=tr.children[0];if(td&&td.colSpan>1)td.colSpan+=1}}}}
+XA.rbsched=()=>dlgRbSched();          // V1.291 set XA.rbsched to the function itself: point it at the wrapped one
+{const f0=rbSchedCSV;rbSchedCSV=rows=>{const s=f0(rows),L=s.split('\r\n').length>1?'\r\n':'\n',A=s.split(L),q=x=>'"'+String(x).replace(/"/g,'""')+'"',F=l=>/^("(?:[^"]|"")*")(,"(?:[^"]|"")*")*$/.test(l)?l.match(/"(?:[^"]|"")*"/g):[];
+  const h=F(A[0].replace(/^﻿/,'')),k=h.indexOf(q(t('rs_shape')));if(k<0)return s;const bom=A[0].startsWith('﻿')?'﻿':'';h.splice(k+1,0,q(t('rs_sc1118')));A[0]=bom+h.join(',');
+  for(let i=0;i<rows.length&&i+1<A.length;i++){const f=F(A[i+1]);if(f.length>k){f.splice(k+1,0,q(rows[i].sc1118||''));A[i+1]=f.join(',')}}return A.join(L)}}
+{const f0=rbTable222;rbTable222=(Q,tr)=>{const T=f0(Q,tr),k=T.cols.findIndex(c=>c.k==='shape');if(k<0)return T;T.cols.splice(k+1,0,{k:'sc1118',label:tr('rs_sc1118')});
+  const S=rbSched(Q),m=new Map(S.map(r=>[r.mark,r.sc1118]));for(const r of T.rows)r.sc1118=m.get(r.mark)||'';return T}}
+{const f0=catRows;catRows=(cat,els,isNew)=>{const h=f0(cat,els,isNew);if(cat!=='rebar'||isNew||!els.length)return h;const C=els.map(x=>{const G=rbs501Geo(P,x);return G&&G.bars&&G.bars.length?sc1118(G.bars[0]):''}),v=C.every(c=>c===C[0])?C[0]:'';
+  const a=`<label>${t('p_rbs501sh')}</label>`,i=h.indexOf(a);if(i<0)return h;const j=h.indexOf('</div></div>',i);if(j<0)return h;return h.slice(0,j+12)+PR.ro('p_sc1118',v||t('varies'))+h.slice(j+12)}}
+{const f0=sfAll;sfAll=(Q,cat,tr)=>{const F=f0(Q,cat,tr);if(cat!=='rebar')return F;F.push({k:'sc1118',l:tr('p_sc1118'),g:e=>{const G=rbs501Geo(Q,e);return G&&G.bars&&G.bars.length?sc1118(G.bars[0]):''},grp:'i'});return F}}
+Object.assign(STR,{rs_sc1118:['รหัสรูปทรง','Shape Code'],p_sc1118:['รหัสรูปทรง (Shape Code)','Shape Code']});
+/* ===== 1119 Volume and Perimeter where Revit shows them (Revit: a structural column's and a beam's Volume, a roof's Volume, a ceiling's Perimeter and
+   Volume, a floor's Perimeter, all read only in Properties › Dimensions).  The volumes are the quantities' (QTY vol, as the material takeoff counts them:
+   cuts and joins taken off); a perimeter is the length of every loop of the sketch, the boundary and its openings, as Revit adds them. */
+const PER1119=['floor','ceiling'],VOL1119=['column','beam','roof','ceiling'];
+function per1119(e){if(!e||!Array.isArray(e.pts)||e.pts.length<3)return 0;const L=k=>{let s=0;for(let i=0;i<k.length;i++){const a=k[i],b=k[(i+1)%k.length];s+=Math.hypot(b[0]-a[0],b[1]-a[1])}return s};
+  let s=L(e.pts);try{for(const k of (typeof sh397==='function'?sh397(e):[])||[])if(Array.isArray(k)&&k.length>=3)s+=L(k)}catch(err){}return s}
+const vol1119=(Q,e)=>{const o=Q&&Q.get(e.id);return o&&typeof o.vol==='number'&&isFinite(o.vol)?o.vol:null};
+{const f0=catRows;catRows=(cat,els,isNew)=>{let h=f0(cat,els,isNew);const pe=PER1119.includes(cat),vo=VOL1119.includes(cat);if((!pe&&!vo)||isNew||!els.length||!els.every(x=>x.cat===cat))return h;
+  const rowEnd=lab=>{const i=h.indexOf(`<label>${t(lab)}</label>`);if(i<0)return -1;const j=h.indexOf('</div></div>',i);return j<0?-1:j+12},rowStart=lab=>{const i=h.indexOf(`<label>${t(lab)}</label>`);return i<0?-1:h.lastIndexOf('<div class="pr">',i)};
+  if(vo&&!h.includes(`<label>${t('p_volume')}</label>`)){const Q=QTY(),V=els.map(x=>vol1119(Q,x));if(V.every(v=>v!=null)){const R=PR.ro('p_volume',fmtVol(V.reduce((s,v)=>s+v,0))+' '+volUnit());
+      const j=rowEnd(cat==='column'?'p_height':cat==='beam'?'p_length':'p_area');if(j>=0)h=h.slice(0,j)+R+h.slice(j)}}
+  if(pe&&!h.includes(`<label>${t('p_perim')}</label>`)){const R=PR.ro('p_perim',fmtLen(els.reduce((s,x)=>s+per1119(x),0))+' '+unitName()),i=rowStart('p_area');if(i>=0)h=h.slice(0,i)+R+h.slice(i)}
+  return h}}
+{const f0=sfAll;sfAll=(Q,cat,tr)=>{const F=f0(Q,cat,tr);if(PER1119.includes(cat)&&!F.some(f=>f.k==='per1119'))F.push({k:'per1119',l:tr('p_perim')+' (m)',g:e=>Math.round(per1119(e))/1000,grp:'i',num:1,dec:2,sum:1});return F}}
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -78474,7 +79014,36 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.1087 · งานของแต่ละบริษัทแยกกันทั้งหมด: แท็บโครงการแสดงเฉพาะบริษัทที่ใช้อยู่ กดชื่อบริษัทบนแถบบนเพื่อสลับ งานของบริษัทนั้นขึ้นมาแทน งานของบริษัทอื่นรออยู่ครบ
 - V1.1088 · ชนิดช่องมุมมองบนแผ่นงานมี รูปแบบเส้น (Line Pattern) ของเส้นใต้ชื่อมุมมองแบบ Revit
 - V1.1089 · ชนิดร่องผนัง (Wall Reveal) เลือกรูปร่างหน้าตัด (Profile) และ ตัดผ่านช่องเปิด (Cuts by Inserts) ได้แบบ Revit
+- V1.1090 · เลขลูกขั้นบันได (Tread/Riser Number) มี กฎการแสดงเลข (Display Rule) แบบ Revit: แสดงทุกเลข เฉพาะเลขคี่ หรือเฉพาะเลขคู่
+- V1.1091 · คำเตือนเพิ่มแบบ Revit: พื้นซ้อนทับกัน ผนังกับเส้นแบ่งห้องซ้อนทับกัน และเส้นแบ่งห้องซ้อนทับกัน
+- V1.1092 · คำเตือนแบบ Revit: ป้ายห้องหรือป้ายพื้นที่ (Area Tag) อยู่นอกห้องหรือพื้นที่ของตัวเองโดยไม่มีเส้นชี้
+- V1.1093 · คำเตือนแบบ Revit: เส้นซ้อนทับกัน (เส้นรายละเอียดในมุมมองเดียวกัน เส้นโมเดลในชั้นเดียวกัน) และเส้นขอบเขตพื้นที่ (Area Boundary) ซ้อนทับกัน
+- V1.1094 · คลิกขวา › ปรับกราฟิกทั้งหมวด (Override Graphics in View › By Category) แบบ Revit: ตั้งเส้น ลาย จาง โปร่งใส และการมองเห็นของทั้งหมวดของชิ้นที่เลือกในมุมมองนี้
+- V1.1095 · ส่งพิกัดให้ลิงก์ (Publish Coordinates) แบบ Revit: จัดการ › ตำแหน่งโครงการ ลิงก์อยู่ที่เดิม ไฟล์ที่ลิงก์รับพิกัดร่วมของโครงการ จึงตรงตามพิกัดร่วม
+- V1.1096 · เครื่องมือรูปด้าน มี อ้างอิงมุมมองอื่น (Reference Other View) แบบ Revit: วางเครื่องหมายรูปด้านที่ชี้ไปยังรูปด้าน รูปด้านภายใน หรือมุมมองร่างที่มีอยู่ ไม่สร้างมุมมองใหม่
+- V1.1097 · คำเตือนแบบ Revit: ประตูหรือหน้าต่างยื่นเลยปลาย ฐาน หรือยอดของผนัง ตัดช่องออกจากผนังได้ไม่หมด (Can't cut instance out of its host)
+- V1.1098 · คำเตือนแบบ Revit: ผนังกับเส้นแบ่งพื้นที่ระบบ (Space Separation) ซ้อนทับกัน และเส้นแบ่งพื้นที่ระบบซ้อนทับกัน
+- V1.1099 · คำเตือนแบบ Revit: ชนิดหลายชนิดในหมวดเดียวกันใช้รหัสชนิด (Type Mark) ซ้ำกัน
+- V1.1100 · คำเตือนแบบ Revit: ป้ายพื้นที่ระบบ (Space Tag) อยู่นอกพื้นที่ระบบของตัวเองโดยไม่มีเส้นชี้
+- V1.1101 · วัสดุเปล่งแสงในตัวแบบ Revit (Self Illumination): ความสว่าง สีกรอง อุณหภูมิสี ในมุมมองสมจริงและภาพเรนเดอร์
+- V1.1102 · ลายนูนของวัสดุแบบ Revit (Relief Pattern): ผิวขรุขระ เม็ดละเอียด ลอน ร่องแผ่น สามระดับ ในมุมมองสมจริงและภาพเรนเดอร์
+- V1.1103 · ความมันเงาของวัสดุแบบ Revit (Glossiness 0–100, Highlights โลหะ/ไม่ใช่โลหะ) ในมุมมองสมจริงและภาพเรนเดอร์
+- V1.1104 · ทางเลือกของแบบ: เพิ่มเข้าทางเลือกอื่น (Add to Set) แบบ Revit ใส่ชิ้นงานที่เลือกลงในหลายทางเลือกของชุดเดียวกันพร้อมกัน
+- V1.1105 · ป้ายที่ชี้หลายชิ้นมี รวมเส้นชี้ (Merge Leaders) แบบ Revit: เส้นชี้ออกจากป้ายเป็นเส้นเดียวแล้วแตกไปยังแต่ละชิ้น
+- V1.1106 · คำเตือนแบบ Revit: ผนังยึดกับหลังคา พื้น หรือคาน แต่บางส่วนไม่อยู่ใต้ (บน) สิ่งนั้น
+- V1.1107 · คำเตือนแบบ Revit: พื้นที่ (Area) ในแผนพื้นที่เดียวกันมีหมายเลขซ้ำกัน
+- V1.1108 · คำเตือนแบบ Revit: เหล็กเสริม (Rebar) อยู่นอกชิ้นงานที่เป็นโฮสต์ทั้งหมด
+- V1.1109 · คำเตือนแบบ Revit: เส้น ท่อลม ท่อน้ำ รางสาย ราวกันตก เอียงจากแนวแกนเล็กน้อย
+- V1.1110 · คำเตือนแบบ Revit: เส้นในภาพร่างของพื้น หลังคา ฝ้า ช่องเปิด และบริเวณระบาย เอียงจากแนวแกนเล็กน้อย
+- V1.1111 · คีย์ลัดแบบ Revit สำหรับกลุ่ม: EG แก้ไขกลุ่ม, FG เสร็จ, CG ยกเลิก, EX ไม่รวม, RA คืนทั้งหมด, AD แนบรายละเอียด, MP ย้ายออกมา, ER คำขอสิทธิ์แก้ไข
+- V1.1112 · คีย์ลัดแบบ Revit ในโหมดแก้ไขกลุ่ม: AP เพิ่มเข้ากลุ่ม, RG เอาออกจากกลุ่ม, RB คืนชิ้นที่ไม่รวมทีละชิ้น
+- V1.1113 · ครึ่งโทนและชั้นรอง: น้ำหนักเส้นของแบบรองพื้น (เส้นบาง หรือตามมุมมอง) และ ทำจาง (Apply Halftone) แบบ Revit
+- V1.1114 · พื้น: ระดับผิวบน ผิวล่าง บนของแกน และล่างของแกน (Elevation at Top/Bottom/Top Core/Bottom Core) ในแผงคุณสมบัติและตาราง แบบ Revit
 - V1.1115 · ย้ายงานไปบริษัทอื่นได้: โครงการของบริษัท › ปุ่ม ย้ายไปบริษัทอื่น (เมื่อเครื่องมีรหัสหลายบริษัท) งานไปอยู่ในรายการของบริษัทที่เลือกและออกจากรายการเดิม · งานที่เปิดจากรายการโครงการของบริษัทเป็นของบริษัทที่ใช้อยู่เสมอ · บริษัทแรกของเครื่องนับจากลูกค้ารายแรก ไม่ใช่วันที่ออกรหัส (รหัสต่ออายุไม่ทำให้เปลี่ยนบริษัท)
+- V1.1116 · ระดับตามหมุดสำรวจของพื้น และระดับผิวบน/ล่าง (รวมตามหมุดสำรวจ) ของฐานรากเดี่ยวและฐานรากผนัง แบบ Revit
+- V1.1117 · ปริมาตรเหล็กเสริมโดยประมาณ (Estimated Reinforcement Volume) ของเสา คาน พื้น ฐานราก ผนัง และปริมาตรเหล็กเสริมของเหล็กวาดเอง/แบบพื้นที่/แบบแนว ใน Properties และตาราง (cm³) แบบ Revit
+- V1.1118 · รหัสรูปทรงเหล็กเสริม (Shape Code) แบบ Revit: 00 ตรง 11 งอหนึ่งครั้ง 21 รูปตัว U 51 เหล็กปลอก 99 รูปอื่น ในตารางตัดเหล็ก (หน้าต่าง มุมมองตาราง CSV) และแผงคุณสมบัติของเหล็กวาดเอง
+- V1.1119 · ปริมาตรของเสา คาน หลังคา ฝ้า และเส้นรอบรูปของพื้นและฝ้า ในแผงคุณสมบัติหมวดขนาดแบบ Revit (เส้นรอบรูปเป็นช่องในตารางด้วย)
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -79765,7 +80334,36 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.1087 · Each company's work kept apart: the project tabs show only the company in use; picking another company from the title bar brings its own work to the front, the other company's waits
 - V1.1088 · Viewport type Line Pattern for the line under a view title, as Revit
 - V1.1089 · Wall Reveal type Profile and Cuts by Inserts, as Revit
+- V1.1090 · Tread/Riser Number Display Rule, as Revit: all numbers, odd numbers only or even numbers only
+- V1.1091 · More of Revit's warnings: floors that overlap, a wall and a room separation line that overlap, room separation lines that overlap
+- V1.1092 · Revit's warnings Room Tag / Area Tag is outside of its Room / Area (a tag dragged out without a leader)
+- V1.1093 · Revit's warnings Highlighted lines overlap (detail lines of a view, model lines of a level) and Area Boundary lines overlap
+- V1.1094 · Right-click › Override Graphics in View › By Category…, as Revit: lines, patterns, halftone, transparency and visibility of the selection's categories in this view
+- V1.1095 · Publish Coordinates, as Revit (Manage › Project Location): the link stays where it is and its file takes the project's shared coordinates
+- V1.1096 · Elevation tool › Reference Other View, as Revit: a marker that points to an existing elevation, interior elevation or drafting view, with no view of its own
+- V1.1097 · Revit's warning Can't cut instance out of its host: a door or window that reaches past the end, the base or the top of its wall
+- V1.1098 · Revit's warnings A wall and a space separation line overlap, and Space Separation lines overlap
+- V1.1099 · Revit's warning Elements have duplicate "Type Mark" values, for placed types of one category
+- V1.1100 · Revit's warning Space Tag is outside of its Space
+- V1.1101 · Material Self Illumination as Revit: Luminance, Filter Color and Color Temperature, glowing in Realistic views and renders
+- V1.1102 · Material Relief Pattern (bump) as Revit: Noise, Speckle, Waves or Tiles at three amounts, in Realistic views and renders
+- V1.1103 · Material Glossiness (0–100) and Highlights (Non-Metallic or Metallic) as Revit, in Realistic views and renders
+- V1.1104 · Design Options Add to Set as Revit: the selection put into other options of its set at once
+- V1.1105 · Merge Leaders on multi-reference tags as Revit: the leaders leave the tag as one line and branch to each element
+- V1.1106 · Revit's warning Highlighted walls are attached to, but miss, the highlighted targets
+- V1.1107 · Revit's warning Elements have duplicate "Number" values, for Areas of one area scheme
+- V1.1108 · Revit's warning Rebar is placed completely outside of its host
+- V1.1109 · Revit's warning Line is slightly off axis, for lines, separation and boundary lines, reference planes, ducts, pipes, trays, conduits, railings and wall footings
+- V1.1110 · Revit's warning Line in Sketch is slightly off axis, for floors, roofs, ceilings, shafts, pads, subregions, beam systems and filled regions
+- V1.1111 · Revit's group keyboard shortcuts: EG Edit Group, FG Finish, CG Cancel, EX Exclude, RA Restore All Excluded, AD Attach Detail Group, MP Move to Project, ER Editing Requests
+- V1.1112 · Revit's keyboard shortcuts AP Add to Group, RG Remove from Group and RB Restore Excluded Member
+- V1.1113 · Halftone/Underlay: the underlay's Weight (Thin Lines or as in the view) and Apply Halftone, as in Revit
+- V1.1114 · Floors: Elevation at Top, Bottom, Top Core and Bottom Core in Properties and schedules, as in Revit
 - V1.1115 · Move a project to another company: Company projects › Move to another company (with several companies' codes on the device) puts it in that company's list and takes it off this one · a project opened from the company list always belongs to the company in use · the device's first company is the first customer, not the code issued first (a renewed code no longer changes it)
+- V1.1116 · Elevation at Top/Bottom Survey for floors, and Elevation at Top/Bottom (and Survey) for isolated and wall foundations, as in Revit
+- V1.1117 · Estimated Reinforcement Volume of columns, beams, floors, foundations and walls, and Reinforcement Volume of sketched rebar, area and path reinforcement, in Properties and schedules (cm³), as in Revit
+- V1.1118 · Rebar Shape Code as in Revit (00 straight, 11 one bend, 21 U, 51 link, 99 other) in the bar schedule (dialog, schedule view, CSV) and in a sketched rebar's Properties
+- V1.1119 · Volume of columns, beams, roofs and ceilings, and Perimeter of floors and ceilings, in Properties › Dimensions as in Revit (Perimeter also a schedule field)
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -86688,6 +87286,157 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.1119 test API: volume and perimeter */
+window.PenumBIM.r1119={first:cat=>{const e=P.els.find(x=>x.cat===cat);return e?e.id:null},vol:id=>vol1119(QTY(),IDX.get(id)),per:id=>per1119(IDX.get(id)),
+  props:id=>{ui.sel=new Set([id]);refresh();return document.querySelector('#props')?document.querySelector('#props').innerText:''},
+  set:(id,o)=>{edit(()=>{Object.assign(IDX.get(id),o)});refresh();return true},pts:id=>JSON.parse(JSON.stringify(IDX.get(id).pts||null)),
+  val:(cat,id,k)=>{const f=sfAll(P,cat,t).find(x=>x.k===k);return f?f.g(IDX.get(id)):null},keys:cat=>sfAll(P,cat,t).map(f=>f.k)};
+/* V1.1118 test API: rebar shape codes */
+window.PenumBIM.r1118={rows:()=>rbSched(P).map(r=>({mark:r.mark,d:r.d,shape:r.shape,hk:r.hk,sc:r.sc1118,n:r.n})),
+  sc:b=>sc1118(b),csv:()=>rbSchedCSV(rbSched(P)),tbl:()=>{const T=rbTable222(P,t);return{cols:T.cols.map(c=>c.k),rows:T.rows.map(r=>({mark:r.mark,sc:r.sc1118,shape:r.shape}))}},
+  props:id=>{ui.sel=new Set([id]);refresh();return document.querySelector('#props')?document.querySelector('#props').innerText:''},
+  val:id=>{const f=sfAll(P,'rebar',t).find(x=>x.k==='sc1118');return f?f.g(IDX.get(id)):null}};
+/* V1.1117 test API: reinforcement volume */
+window.PenumBIM.r1117={first:cat=>{const e=P.els.find(x=>x.cat===cat&&(cat!=='wall'||(typ(P,x)||{}).kind!=='curtain'));return e?e.id:null},
+  rb:(id,o)=>{edit(()=>{const e=IDX.get(id);if(o===null)delete e.rb;else e.rb=Object.assign({},o||{})});refresh();return true},
+  props:id=>{ui.sel=new Set([id]);refresh();return document.querySelector('#props')?document.querySelector('#props').innerText:''},
+  kg:id=>(QTY().get(id)||{}).rbkg||0,m:id=>Object.assign({},(QTY().get(id)||{}).rbm||{}),
+  erv:id=>erv1117(P,QTY(),IDX.get(id)),rv:id=>rv1117(QTY(),IDX.get(id)),
+  val:(cat,id,k)=>{const f=sfAll(P,cat,t).find(x=>x.k===k);return f?f.g(IDX.get(id)):null}};
+/* V1.1116 test API: survey and foundation elevations */
+window.PenumBIM.r1115={el:id=>el1115(P,IDX.get(id)),first:cat=>{const e=P.els.find(x=>x.cat===cat);return e?e.id:null},  props:id=>{ui.sel=new Set([id]);refresh();return document.querySelector('#props')?document.querySelector('#props').innerText:''},
+  mkF:()=>{let id;edit(()=>{const T=(P.types.footing||[])[0];P.els.push({id:id=P.seq++,cat:'footing',type:T?T.id:0,level:P.levels[0].id,x:20000,y:0,rot:0,off:0})});refresh();return IDX.get(id)?id:null},
+  sz:v=>{edit(()=>{P.info=P.info||{};if(v)P.info.sz=v;else delete P.info.sz});refresh();return +shcSz()||0},
+  val:(cat,id,k)=>{const f=sfAll(P,cat,t).find(x=>x.k===k);return f?f.g(IDX.get(id)):null}};
+/* V1.1114 test API: floor elevations */
+window.PenumBIM.r1114={floor:()=>{const e=P.els.find(x=>x.cat==='floor');return e?e.id:null},el:id=>flEl1114(P,IDX.get(id)),
+  props:id=>{ui.sel=new Set([id]);refresh();return document.querySelector('#props')?document.querySelector('#props').innerText:''},
+  type:id=>{const e=IDX.get(id),T=typ(P,e)||{};return{id:T.id,th:T.thickness,lays:(T.lays||[]).map(l=>({t:l.t,c:!!l.c}))}},
+  setType:(id,o)=>{edit(()=>{Object.assign(typ(P,IDX.get(id)),o)});refresh();return true},set:(id,o)=>{edit(()=>{Object.assign(IDX.get(id),o)});refresh();return true},
+  fields:()=>sfAll(P,'floor',t).filter(f=>/^flel1114/.test(f.k)).map(f=>({k:f.k,l:f.l})),val:(id,k)=>{const f=sfAll(P,'floor',t).find(x=>x.k===k);return f?f.g(IDX.get(id)):null}};
+/* V1.1113 test API: underlay weight and halftone */
+window.PenumBIM.r1113={get:()=>({w:P.ulw1113||'',h:P.ulh1113===0?0:1}),
+  ul:lv=>{const v=activeView();edit(()=>{v.underlay=lv});refresh();return v.id},lvs:()=>P.levels.map(l=>l.id),
+  spy:()=>{const c=document.createElement('canvas');c.width=100;c.height=100;const ctx=c.getContext('2d'),col={paper:'#ffffff',ghost:'#b9c1cd',ink:'#111827',poche:'#1f2937'},C=ulCtx(ctx,col,null);
+    C.lineWidth=3;C.strokeStyle='#123456';return{w:ctx.lineWidth,s:ctx.strokeStyle}}};
+/* V1.1112 test API: group edit shortcuts */
+window.PenumBIM.r1112={tool:()=>ui.tool,dlg:()=>{const g=document.querySelector('#dlg');return g&&g.open?g.innerText:''}};
+/* V1.1111 test API: group keyboard shortcuts */
+window.PenumBIM.r1111={short:k=>SHORT[k]||null,keyFor:c=>keyFor(c),ge:()=>!!ui.ge,sel:ids=>{ui.sel=new Set(ids);refresh();return true},selIds:()=>[...ui.sel],
+  furn:()=>P.els.filter(e=>e.cat==='furn'&&!e.grp).slice(0,2).map(e=>e.id),grp:id=>(IDX.get(id)||{}).grp||0,ex:id=>!!(IDX.get(id)||{}).gx,view:()=>activeView().kind};
+/* V1.1110 test API: sketch lines slightly off axis */
+window.PenumBIM.r1110={warn:()=>warnAll().list.filter(w=>w.k==='offsk1110').map(w=>({ids:w.ids,a:w.a,msg:warnMsg(w)})),
+  first:cat=>{const e=P.els.find(x=>x.cat===cat&&Array.isArray(x.pts));return e?{id:e.id,pts:JSON.parse(JSON.stringify(e.pts))}:null},
+  region:pts=>{let id;const v=activeView();edit(()=>{(P.ann=P.ann||[]).push({id:id=P.seq++,cat:'region',view:avid(v),pts})});refresh();return id},
+  set:(id,o)=>{edit(()=>{Object.assign(IDX.get(id)||(P.ann||[]).find(d=>d.id===id),o)});refresh();return true},
+  get:id=>JSON.parse(JSON.stringify(IDX.get(id)||(P.ann||[]).find(d=>d.id===id)||null))};
+/* V1.1109 test API: lines and runs slightly off axis */
+window.PenumBIM.r1109={warn:()=>warnAll().list.filter(w=>w.k==='offln1109'||w.k==='offaxis').map(w=>({k:w.k,ids:w.ids,a:w.a,msg:warnMsg(w)})),
+  mline:(x1,y1,x2,y2)=>{let id;edit(()=>{P.els.push({id:id=P.seq++,cat:'mline',level:P.levels[0].id,x1,y1,x2,y2})});refresh();return id},
+  dline:(x1,y1,x2,y2)=>{let id;const v=activeView();edit(()=>{(P.ann=P.ann||[]).push({id:id=P.seq++,cat:'dline',view:avid(v),x1,y1,x2,y2,style:'thin'})});refresh();return id},
+  set:(id,o)=>{edit(()=>{Object.assign(IDX.get(id)||(P.ann||[]).find(d=>d.id===id),o)});refresh();return true},
+  first:cat=>{const e=P.els.find(x=>x.cat===cat);return e?{id:e.id,x1:e.x1,y1:e.y1,x2:e.x2,y2:e.y2}:null}};
+/* V1.1108 test API: rebar completely outside its host */
+window.PenumBIM.r1108={warn:()=>warnAll().list.filter(w=>w.k==='rbout1108').map(w=>({ids:w.ids,msg:warnMsg(w)})),
+  mk:(host,sk,o)=>{const h=IDX.get(host);if(!h)return null;let id;edit(()=>{P.els.push({id:id=P.seq++,cat:'rebar',host,level:h.level,rb:Object.assign({sk,nm:[0,1],d:12,lr:'s'},o||{})})});refresh();return id},
+  set:(id,o)=>{edit(()=>{Object.assign(IDX.get(id),o)});refresh();return true},
+  bars:id=>rbs501Set(P,IDX.get(id)).length};
+/* V1.1107 test API: areas with duplicate numbers */
+window.PenumBIM.r1107={warn:()=>warnAll().list.filter(w=>w.k==='areano1107').map(w=>({ids:w.ids,a:w.a,msg:warnMsg(w)})),
+  areas:()=>P.els.filter(e=>e.cat==='area').map(e=>({id:e.id,scheme:e.scheme,number:e.number,level:e.level})),
+  sch:()=>aschemes(P).map(s=>s.id),
+  mk:(sc,num,x)=>{const lv=P.levels[0].id;let id;edit(()=>{if(!P.views.some(v=>v.kind==='plan'&&v.area===sc&&v.level===lv))P.views.push({id:P.seq++,kind:'plan',area:sc,name:'A'+sc+'-'+lv,level:lv,disc:'arch',scale:100,detail:'coarse'});P.els.push({id:id=P.seq++,cat:'area',level:lv,scheme:sc,x:x||1000,y:1000,name:'A',number:num==null?nextAreaNumber(P,sc):num,atype:areaTypes(sc)[0]})});refresh();return id},
+  set:(id,o)=>{edit(()=>{Object.assign(IDX.get(id),o)});refresh();return true}};
+/* V1.1106 test API: walls attached to targets they miss */
+window.PenumBIM.r1106={warn:()=>warnAll().list.filter(w=>w.k==='attmiss1106').map(w=>({ids:w.ids,a:w.a,msg:warnMsg(w)})),
+  pick:()=>{const R=P.els.find(e=>e.cat==='roof');const W=P.els.filter(e=>e.cat==='wall'&&!e.attT&&!e.arc&&(typ(P,e)||{}).kind!=='curtain');const w=W.find(x=>x.level===R.level||true);return{roof:R.id,wall:w.id,x1:w.x1,y1:w.y1,x2:w.x2,y2:w.y2}},
+  set:(id,o)=>{edit(()=>{const e=IDX.get(id);for(const k in o){if(o[k]===null)delete e[k];else e[k]=o[k]}});refresh();return true}};
+/* V1.1105 test API: merged leaders of multi-reference tags */
+window.PenumBIM.r1105={mk:()=>{const W=P.els.filter(e=>e.cat==='window'),LV=e=>e.level!=null?e.level:(IDX.get(e.host)||{}).level;const a=W[0],b=W.find(x=>x!==a&&LV(x)===LV(a));if(!b)return{err:'b',w:W.map(e=>[e.id,e.level])};const v=P.views.find(x=>x.kind==='plan'&&x.level===LV(a)&&!x.draft);if(!v)return{err:'v',lv:a.level,v:P.views.filter(x=>x.kind==='plan').map(x=>[x.id,x.level,x.draft])};let id;
+    edit(()=>{id=P.seq++;P.ann.push({id,cat:'tag',el:a.id,view:v.id,du:1200,dn:-1500,lead:true,hs368:[b.id]})});refresh();return{id,view:v.id,a:a.id,b:b.id}},
+  leads:(vid,id)=>hsLeads368(viewById(vid),IDX.get(id),100).map(q=>q.map(p=>p.map(x=>Math.round(x)))),
+  at:(vid,id)=>{const J=ml1105At(viewById(vid),IDX.get(id),100);return J?J.map(x=>Math.round(x)):null},
+  main:(vid,id)=>{const d=IDX.get(id),G=tagGeo(d,viewById(vid));return{a:G.a.map(Math.round),s:hsFrom368(d,G,G.a,100).map(Math.round)}},
+  set:(id,v)=>{edit(()=>{const d=IDX.get(id);if(v)d.ml1105=1;else delete d.ml1105});refresh();return!!IDX.get(id).ml1105},
+  of:id=>IDX.get(id).ml1105||0};
+/* V1.1104 test API: design options Add to Set */
+window.PenumBIM.r1104={mk:()=>{let r;edit(()=>{const sid=dopNew('ds');P.dos=(P.dos||[]).concat([{id:sid,name:'Set A',opts:[],prim:''}]);const S=P.dos[P.dos.length-1];for(let i=1;i<=3;i++)S.opts.push({id:dopNew('do'),name:'Opt '+i});S.prim=S.opts[0].id;r={set:sid,opts:S.opts.map(o=>o.id)}});return r},
+  put:(ids,oid)=>{edit(()=>{for(const id of ids){const e=IDX.get(id);if(e)e.dop=oid}});return true},
+  sel:ids=>{ui.sel=new Set(ids);refresh();return true},
+  inOpt:oid=>P.els.filter(e=>e.dop===oid).map(e=>({id:e.id,cat:e.cat,x1:e.x1,y1:e.y1,x:e.x,y:e.y})),
+  hosted:oid=>{const W=new Set(P.els.filter(e=>e.dop===oid).map(e=>e.id));return P.els.filter(e=>e.host&&W.has(e.host)).length},
+  wallDoor:()=>{const d=P.els.find(e=>e.cat==='door'&&e.host);return d?{door:d.id,wall:d.host}:null},
+  n:()=>P.els.length};
+/* V1.1103 test API: material glossiness */
+window.PenumBIM.r1103={set:(id,k,v)=>{edit(()=>{const M=matList().find(m=>m.id===id);if(M)gl1103Set(M,k,v)});const M=matList().find(m=>m.id===id);return M&&M.gl1103?JSON.parse(JSON.stringify(M.gl1103)):null},
+  len:eid=>{const MS=buildMeshes(P,FPm());let L=((MS&&MS.items)||MS);L=gl1103Items(L);L=L.filter(it=>it.id===eid&&it.t&&it.t.length);return [...new Set(L.map(it=>it.n&&it.n.length===it.t.length?Math.round(Math.hypot(it.n[0],it.n[1],it.n[2])*100)/100:0))]},
+  glow:eid=>{const MS=buildMeshes(P,FPm());let L=si1101Items(gl1103Items(((MS&&MS.items)||MS)));L=L.filter(it=>it.id===eid&&it.t&&it.t.length);return [...new Set(L.map(it=>Math.round(Math.hypot(it.n[0],it.n[1],it.n[2])*100)/100))]}};
+/* V1.1102 test API: material relief pattern */
+window.PenumBIM.r1102={set:(id,k,v)=>{edit(()=>{const M=matList().find(m=>m.id===id);if(M)rp1102Set(M,k,v)});const M=matList().find(m=>m.id===id);return M&&M.rp1102?JSON.parse(JSON.stringify(M.rp1102)):null},
+  n:id=>rp1102N(matList().find(m=>m.id===id)),
+  mts:eid=>{const MS=buildMeshes(P,FPm());return [...new Set(rp1102Items((MS&&MS.items)||MS).filter(it=>it.id===eid&&it.t&&it.t.length).map(it=>it.mt||0))]},
+  base:eid=>{const MS=buildMeshes(P,FPm());return [...new Set(((MS&&MS.items)||MS).filter(it=>it.id===eid&&it.t&&it.t.length).map(it=>it.mt||CATMAT[it.cat]||0))]}};
+/* V1.1101 test API: material self illumination */
+window.PenumBIM.r1101={mk:(o)=>{let id;edit(()=>{if(!Array.isArray(P.mats))P.mats=[];id=P.seq++;P.mats.push({id,name:'Glow '+id,base:'paint',color:'#3c82f6'});const M=P.mats[P.mats.length-1];for(const k in o||{})si1101Set(M,k,o[k])});return id},
+  set:(id,k,v)=>{edit(()=>{const M=matList().find(m=>m.id===id);if(M)si1101Set(M,k,v)});return JSON.parse(JSON.stringify(si1101(matList().find(m=>m.id===id))))},
+  of:id=>JSON.parse(JSON.stringify(si1101(matList().find(m=>m.id===id)))),
+  col:()=>{const e=P.els.find(x=>x.cat==='column');return e?{id:e.id,type:e.type}:null},
+  use:(eid,mid)=>{edit(()=>{const e=IDX.get(eid),T=typ(P,e);if(mid==null)delete T.mid;else T.mid=mid});return true},
+  items:eid=>{const MS=buildMeshes(P,FPm());const L=si1101Items((MS&&MS.items)||MS).filter(it=>it.id===eid&&it.t&&it.t.length);return L.map(it=>({si:!!it.si1101,c:it.c.map(x=>Math.round(x*1000)/1000),nl:it.n&&it.n.length===it.t.length?Math.round(Math.hypot(it.n[0],it.n[1],it.n[2])*100)/100:0}))},
+  kel:K=>siKelvin1101(K).map(x=>Math.round(x*1000)/1000),
+  real:()=>{const v=P.views.find(x=>x.kind==='3d'&&x.style==='real');return v?v.id:null},
+  ring:()=>{const W=P.els.filter(e=>e.cat==='wall');const xs=W.flatMap(e=>[e.x1,e.x2]),ys=W.flatMap(e=>[e.y1,e.y2]);const a=Math.min(...xs),b=Math.max(...xs),c=Math.min(...ys),d=Math.max(...ys),m=1500;
+    const c0=P.els.find(x=>x.cat==='column');const ids=[];edit(()=>{for(const [x,y] of [[(a+b)/2,c-m],[(a+b)/2,d+m],[a-m,(c+d)/2],[b+m,(c+d)/2]]){const e=JSON.parse(JSON.stringify(c0));e.id=P.seq++;e.x=Math.round(x);e.y=Math.round(y);P.els.push(e);ids.push(e.id)}});redraw();return ids},
+  mats:eid=>{const e=IDX.get(eid),T=typ(P,e);return T.mid},
+  dlg:id=>{dlgMats(id);return true}};
+/* V1.1100 test API: space tags outside their spaces */
+window.PenumBIM.r1100={warn:()=>warnAll().list.filter(w=>w.k==='stout1100').map(w=>({ids:w.ids,msg:warnMsg(w)})),set:(id,o)=>{edit(()=>Object.assign(P.ann.find(a=>a.id===id),o));refresh();return true},
+  sp:id=>{const e=IDX.get(id);return e?{x:e.x,y:e.y,level:e.level}:null}};
+/* V1.1099 test API: duplicate type marks */
+window.PenumBIM.r1099={types:c=>(P.types[c]||[]).map(T=>({id:T.id,mark:T.mark||'',used:P.els.some(e=>e.cat===c&&e.type===T.id)})),setMark:(c,id,m)=>{edit(()=>{const T=P.types[c].find(x=>x.id===id);T.mark=m});refresh();return true},
+  dupType:(c,id)=>{let n;edit(()=>{const T=P.types[c].find(x=>x.id===id);n=Object.assign({},JSON.parse(JSON.stringify(T)),{id:P.seq++,name:T.name+' 2'});P.types[c].push(n)});refresh();return n.id},
+  retype:(eid,tid)=>{edit(()=>{IDX.get(eid).type=tid});refresh();return true},first:(c,tid)=>{const e=P.els.find(x=>x.cat===c&&x.type===tid);return e?e.id:null},els:c=>P.els.filter(e=>e.cat===c).map(e=>({id:e.id,type:e.type})),
+  warn:()=>warnAll().list.filter(w=>w.k==='tmark1099').map(w=>({ids:w.ids,a:w.a,msg:warnMsg(w)})),all:()=>warnAll().list.map(w=>w.k)};
+/* V1.1098 test API: space separation overlaps */
+window.PenumBIM.r1098={add:o=>{let id;edit(()=>{id=P.seq++;P.els.push(Object.assign({id,cat:'ssep'},o))});refresh();return id},set:(id,o)=>{edit(()=>Object.assign(IDX.get(id),o));refresh();return true},
+  warn:()=>warnAll().list.filter(w=>w.k==='sswall1098'||w.k==='ssov1098').map(w=>({k:w.k,ids:w.ids,a:w.a,msg:warnMsg(w)})),
+  wall:lv=>{const w=P.els.find(e=>e.cat==='wall'&&e.level===lv&&Math.abs(e.y1-e.y2)<1&&Math.abs(e.x2-e.x1)>3000);return w?{id:w.id,x1:w.x1,y1:w.y1,x2:w.x2,y2:w.y2}:null}};
+/* V1.1097 test API: inserts out of their walls */
+window.PenumBIM.r1097={ins:()=>P.els.filter(e=>(e.cat==='door'||e.cat==='window')&&IDX.get(e.host)&&IDX.get(e.host).cat==='wall').map(e=>({id:e.id,cat:e.cat,host:e.host,pos:e.pos,sill:e.sill||0})),
+  wall:id=>{const w=IDX.get(id);return{L:Math.hypot(w.x2-w.x1,w.y2-w.y1),z:zRange(P,w),base:elev(P,w.level)}},set:(id,o)=>{edit(()=>Object.assign(IDX.get(id),o));refresh();return true},
+  warn:()=>warnAll().list.filter(w=>w.k==='insout1097').map(w=>({ids:w.ids,a:w.a,msg:warnMsg(w)})),out:id=>{const e=IDX.get(id);return insOut1097(P,e,IDX.get(e.host))}};
+/* V1.1096 test API: reference elevations */
+window.PenumBIM.r1096={list:()=>rieList1096().map(x=>({id:x.id,kind:x.kind,name:x.name,lab:rsLbl352(x)})),secs:()=>P.sections.filter(s=>s.ie).map(s=>({id:s.id,rf:s.rf352==null?null:s.rf352,rl:s.rl352==null?null:s.rl352,far:s.far||0,view:(P.views.find(x=>x.kind==='section'&&x.section===s.id)||{}).id||null})),
+  nviews:()=>P.views.length,av:()=>activeView().id,delView:id=>{edit(()=>{P.views=P.views.filter(v=>v.id!==id)});refresh();return true},mk:id=>{const s=P.sections.find(x=>x.id===id);return s?ieMk(s):null}};
+/* V1.1095 test API: publish coordinates */
+window.PenumBIM.r1095={links:()=>P.els.filter(e=>e.cat==='link').map(e=>({id:e.id,key:e.key,x:e.x,y:e.y,rot:e.rot||0,on:shcOn(e),frame:!!shcFrameOf(e)})),
+  pub:id=>shcPub1095(IDX.get(id)),move:(id,dx,dy,dr)=>{edit(()=>{const e=IDX.get(id);e.x+=dx;e.y+=dy;e.rot=(e.rot||0)+(dr||0)});refresh();return true},
+  info:()=>{const I=P.info||{};return{sn:I.sn||0,se:I.se||0,tn:I.tn||0,sz:I.sz||0}},setInfo:o=>{edit(()=>Object.assign(P.info,o));refresh();return true},
+  inv:(x,y)=>shcInv1095(x,y),place:(E,N)=>shcPlace(E,N),map:id=>{const B=CADB.get(IDX.get(id).key);return B&&B.map?Object.assign({},B.map):null},ribbon:()=>{const R=RIBBON.find(r=>r.id==='manage'),p=R&&R.panels.find(q=>q&&q.t==='p_projloc');return p?p.b.slice():null}};
+/* V1.1094 test API: override graphics by category */
+window.PenumBIM.r1094={ov:(vid,c)=>{const v=viewById(vid);return v&&v.ov&&v.ov[c]?JSON.parse(JSON.stringify(v.ov[c])):null},hid:(vid,c)=>{const v=viewById(vid);return!!(v&&(v.hiddenCats||[]).includes(c))},
+  menu:()=>{let L=null;const f=showMenu;showMenu=(a,items)=>{L=items;showMenu=f};try{const ev=new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:600,clientY:500});document.querySelector('.pane canvas,canvas').dispatchEvent(ev)}catch(x){}showMenu=f;return L?L.filter(x=>x&&x.act).map(x=>x.act):null},
+  sel:ids=>{ui.sel=new Set(ids);refresh();return true}};
+/* V1.1093 test API: overlapping lines */
+window.PenumBIM.r1093={lv:()=>P.levels[0].id,sch:()=>aschemes(P).map(s=>s.id),aplan:(s,lv)=>{let id;edit(()=>{P.views.push({id:id=P.seq++,kind:'plan',area:s,name:'A'+s+'-'+lv,level:lv,disc:'arch',scale:100,detail:'coarse'})});return id},vid:()=>avid(activeView()),
+  el:o=>{let id;edit(()=>{o.id=id=P.seq++;P.els.push(o)});redraw();return id},
+  ann:o=>{let id;edit(()=>{o.id=id=P.seq++;P.ann.push(o)});redraw();return id},
+  set:(id,o)=>{edit(()=>{Object.assign(IDX.get(id)||P.ann.find(a=>a.id===id),o)});redraw();return true},
+  warn:()=>warnAll().list.filter(w=>/1093$/.test(w.k)).map(w=>({k:w.k,ids:w.ids.slice(),a:w.a,msg:warnMsg(w)})),all:()=>warnAll().list.map(w=>w.k)};
+/* V1.1092 test API: room tag outside its room */
+window.PenumBIM.r1092={tags:vid=>P.ann.filter(a=>a.cat==='rtag'&&a.view===vid).map(a=>({id:a.id,el:a.el,du:a.du,dn:a.dn,lead:!!a.lead})),
+  set:(id,o)=>{edit(()=>{const d=P.ann.find(a=>a.id===id);for(const k in o){if(o[k]==null)delete d[k];else d[k]=o[k]}});redraw();return true},
+  warn:()=>warnAll().list.filter(w=>/1092$/.test(w.k)).map(w=>({k:w.k,ids:w.ids.slice(),msg:warnMsg(w)})),all:()=>warnAll().list.length};
+/* V1.1091 test API: floor and room separation line warnings */
+window.PenumBIM.r1091={lv:()=>P.levels[0].id,
+  add:o=>{if(!o.type&&P.types[o.cat]&&P.types[o.cat].length)o.type=P.types[o.cat][0].id;let id;edit(()=>{o.id=id=P.seq++;P.els.push(o)});redraw();return id},
+  set:(id,o)=>{edit(()=>{Object.assign(IDX.get(id),o)});redraw();return true},
+  warn:()=>warnAll().list.filter(w=>/1091$/.test(w.k)).map(w=>({k:w.k,ids:w.ids.slice(),a:w.a,msg:warnMsg(w)}))};
+/* V1.1090 test API: tread/riser number display rule */
+window.PenumBIM.r1090={stair:()=>{const e=P.els.find(e=>e.cat==='stair'&&!stairGeo(P,e).spiral&&!stairGeo(P,e).wind);return e?{id:e.id,level:e.level}:null},
+  place:(vid,sid)=>{const v=viewById(vid),e=IDX.get(sid);if(!v||!e)return null;const s=stairGeo(P,e);trPlace(v,{e,all:1,n:s.runs.length});redraw();return P.ann.filter(a=>a.cat==='trnum'&&a.el===sid).map(a=>a.id)},
+  nums:id=>{const d=P.ann.find(a=>a.id===id);if(!d)return null;const v=viewById(d.view);return (ev3EV(v)?tr550List(v,d,v.scale||100):trList(d,v.scale||100)).map(q=>q.n)},
+  get:id=>{const d=P.ann.find(a=>a.id===id);return d?d.dr1090||null:null}};
 /* V1.1088 test API: wall reveal profile and cuts by inserts */
 window.PenumBIM.r1088={types:()=>(P.types.wrev||[]).map(T=>({id:T.id,name:T.name,pro:T.pro||null,cbi:T.cbi||null})),
   set:(id,o)=>{const T=(P.types.wrev||[]).find(T=>T.id===id);edit(()=>{for(const k in o){if(o[k])T[k]=o[k];else delete T[k]}});redraw();return true},
