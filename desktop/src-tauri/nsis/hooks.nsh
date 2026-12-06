@@ -65,6 +65,8 @@
     ${If} $PassiveMode = 1
     ${OrIf} ${Silent}
       !insertmacro PenumShortcuts "$DESKTOP"
+      ; and the three stand for Tauri's own "PENUM" desktop icon, as after the last page
+      !insertmacro PenumRemoveShortcut "$DESKTOP\${PRODUCTNAME}.lnk"
     ${EndIf}
   ${EndIf}
   WriteRegStr SHCTX "Software\Classes\PENUM.PM.File\DefaultIcon" "" "$INSTDIR\icons\pm.ico,0"

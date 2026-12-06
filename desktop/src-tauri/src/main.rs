@@ -360,7 +360,8 @@ fn taskbar_identity(_app: &AppHandle, _w: &WebviewWindow, _g: Option<&'static Pr
 // ---- what the pages may ask (capabilities/site.json, capabilities/home.json) ----
 
 #[tauri::command]
-async fn open_app(handle: AppHandle, app: String, url: Option<String>) -> Result<(), String> {
+async fn open_app(handle: AppHandle, webview: tauri::Webview, app: String, url: Option<String>) -> Result<(), String> {
+    log(&handle, format!("{} opens {app} {}", webview.label(), url.as_deref().unwrap_or("")));
     let g = program(&app).ok_or("no such program")?;
     let u = match url {
         Some(s) => {
@@ -381,13 +382,19 @@ async fn open_app(handle: AppHandle, app: String, url: Option<String>) -> Result
 
 #[tauri::command]
 fn take_files(webview: tauri::Webview, shell: State<'_, Shell>) -> Vec<HandedFile> {
-    shell.waiting.lock().unwrap().remove(webview.label()).unwrap_or_default()
+    let files = shell.waiting.lock().unwrap().remove(webview.label()).unwrap_or_default();
+    if !files.is_empty() {
+        log(webview.app_handle(), format!("{} takes {} file(s)", webview.label(), files.len()));
+    }
+    files
 }
 
 #[tauri::command]
-async fn read_file(id: String, shell: State<'_, Shell>) -> Result<tauri::ipc::Response, String> {
+async fn read_file(handle: AppHandle, id: String, shell: State<'_, Shell>) -> Result<tauri::ipc::Response, String> {
     let path = shell.files.lock().unwrap().get(&id).cloned().ok_or("no such file")?;
-    std::fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    log(&handle, format!("read {} ({} bytes)", path.display(), bytes.len()));
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[derive(Serialize)]

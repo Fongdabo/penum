@@ -1,6 +1,8 @@
 # Windows job of .github/workflows/native-apps.yml: installs PENUM for Windows as a user would and photographs it.
-# Pictures: windows-home (PENUM with no program named), windows-pm, windows-bim, windows-file (sample.penbim double-clicked).
-# windows-check.txt lists what the installer put on the machine (files, shortcuts, file types) and what the app logged.
+# Pictures: windows-home (PENUM with no program named), windows-pm, windows-mep (PENUM PM's page opening PENUM MEP),
+# windows-bim, windows-file-pm (sample.penpm double-clicked), windows-file (sample.penbim double-clicked).
+# windows-check.txt lists what the installer put on the machine (files, shortcuts, file types), what the pages answered
+# (through WebView2's DevTools port and tools/native/cdp.mjs) and what the app logged.
 param([string]$Setup, [string]$Out)
 $ErrorActionPreference = 'Continue'
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
@@ -32,13 +34,32 @@ foreach ($l in Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs
   $s = $sh.CreateShortcut($l.FullName); Note "$($l.Name): $($s.TargetPath) $($s.Arguments) icon=$($s.IconLocation)"
 }
 
+# the pages can be asked what they see through WebView2's DevTools port (only in this test)
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+function Page($app, $js) { Note "$app> $(node tools/native/cdp.mjs 9222 "https://fongdabo.github.io/penum/$app/" $js 2>&1)" }
+
 $exe = Join-Path $dir 'PENUM.exe'
 Start-Process $exe
 Start-Sleep 20; Shot 'windows-home'
 Start-Process $exe -ArgumentList '--app', 'pm'
 Start-Sleep 45; Shot 'windows-pm'
+Page 'pm' 'JSON.stringify({shell: window.__penumShell, native: window.penumNative || null, launchQueue: typeof window.launchQueue, title: document.title})'
+
+# a program button, as goApp() in MEP/BIM presses it: the app opens PENUM MEP in its own window
+Page 'pm' "(() => { const u = new URL('../mep/', location.href).href; const w = window.open('', 'penum-mep'); if (w.location.href === 'about:blank') w.location.href = u; w.focus(); return 'asked' })()"
+Start-Sleep 40; Shot 'windows-mep'
+Page 'mep' 'JSON.stringify({shell: !!window.__penumShell, title: document.title, href: location.href})'
+
 Start-Process $exe -ArgumentList '--app', 'bim'
 Start-Sleep 45; Shot 'windows-bim'
+
+# double-clicked files: a .penpm goes to the open PENUM PM (watched as it arrives), a .penbim to PENUM BIM
+Page 'pm' 'window.__got = []; const f0 = window.pmFileIn; window.pmFileIn = function (t, n) { window.__got.push([n, String(t).length]); return f0.apply(this, arguments) }; "watching"'
+$f = Join-Path $env:TEMP 'sample.penpm'
+Copy-Item tools/native/test/sample.penpm $f
+Start-Process $f
+Start-Sleep 20; Shot 'windows-file-pm'
+Page 'pm' 'JSON.stringify({got: window.__got, pend: (typeof PF !== "undefined" && PF.pend || []).map(x => [x.file, x.text.length]), projects: typeof DB !== "undefined" && DB.projects ? Object.values(DB.projects).map(p => p.name) : null})'
 $f = Join-Path $env:TEMP 'sample.penbim'
 Copy-Item tools/native/test/sample.penbim $f
 Start-Process $f

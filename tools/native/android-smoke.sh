@@ -3,7 +3,8 @@
 # Usage: android-smoke.sh <apk> <out dir>
 # Pictures: android-pm-first.png (as a user sees it before the site's assetlinks.json is up: Chrome shows the address bar),
 # then android-pm/mep/bim.png full screen (Chrome told to trust the app as assetlinks.json will), android-file.png (a .penbim
-# handed to PENUM BIM). Also chrome.txt, install.txt, am.txt and logcat.txt for checking what happened.
+# handed to PENUM BIM), android-switch-mep.png (PENUM PM opening PENUM MEP; switch.txt). Also chrome.txt, install.txt,
+# am.txt and logcat.txt for checking what happened.
 set -uo pipefail
 apk=$1; out=$2; mkdir -p "$out"
 PKG=io.github.fongdabo.penum
@@ -45,6 +46,32 @@ for a in Pm Mep Bim; do
   shot "android-$(echo "$a" | tr '[:upper:]' '[:lower:]')"
   adb shell input keyevent KEYCODE_HOME; sleep 2
 done
+
+# One program opening another (the program buttons, goApp() in MEP/BIM, with shared/native.js on the page): the program
+# asked for comes forward in its own window, and as it was when it is open already (LauncherActivity.alreadyOpen).
+# The live site may not carry native.js yet, so the test puts this branch's copy into PM first.
+adb forward tcp:9222 localabstract:chrome_devtools_remote > /dev/null 2>&1
+cdp() { node tools/native/cdp.mjs 9222 "https://fongdabo.github.io/penum/$1/" "$2" 2>&1; }
+pages() { curl -s --max-time 10 localhost:9222/json | grep -o '"url": *"[^"]*"' | tr '\n' ' '; }
+{
+  echo "pages: $(pages)"
+  echo "mep mark: $(cdp mep 'window.__penumMark=1')"
+} >> "$out/switch.txt"
+open PmActivity 20
+{
+  echo "pm referrer: $(cdp pm 'document.referrer')"
+  echo "pm native: $(cdp pm "$(cat shared/native.js)
+JSON.stringify(window.penumNative)")"
+  echo "pm goApp mep: $(cdp pm "(()=>{const u=new URL('../mep/',location.href).href;const w=window.open('','penum-mep');if(w.location.href==='about:blank')w.location.href=u;w.focus();return 'asked'})()")"
+} >> "$out/switch.txt"
+sleep 20
+shot android-switch-mep
+{
+  echo "mep mark after: $(cdp mep 'window.__penumMark')"
+  echo "pages after: $(pages)"
+  adb shell dumpsys activity activities | grep -E 'ResumedActivity|\* Task\{|affinity=' | head -30
+} >> "$out/switch.txt"
+adb shell input keyevent KEYCODE_HOME; sleep 2
 
 # a .penbim from the device's storage, handed to PENUM BIM the way a file manager does (a content:// address it may read)
 adb push tools/native/test/sample.penbim /sdcard/Download/sample.penbim > /dev/null 2>&1
