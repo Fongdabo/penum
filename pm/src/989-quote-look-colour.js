@@ -22,11 +22,13 @@ function lkMove(Q){if(Q.fcol==null)Q.fcol=lkCol(Q);Q.look='';Q.form=Q.one?'short
 const lkHsl=c=>{const [r,g,b]=c.map(x=>x/255),mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,d=mx-mn;let h=0,s=0;
   if(d){s=d/(1-Math.abs(2*l-1));h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return [h,s,l]};
 const lkRgb=(h,s,l)=>{const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1));return [f(0),f(8),f(4)].map(x=>x*255)};
-function lkVars(hex){const raw=fsRgb(hex)||[28,143,155],W=[255,255,255],[h,s0,l0]=lkHsl(raw),s=Math.min(1,s0);
+// 4.99.146 k = ความเข้ม 0 (อ่อน) .. 100 (เข้ม), 50 = as 4.99.145 (Q.fshade, per quotation)
+const lkK=Q=>{const v=Number(Q&&Q.fshade);return Number.isFinite(v)?Math.max(0,Math.min(100,v)):50};
+function lkVars(hex,k=50){const t=k/100,lt=t<.5?0.55-(0.55-0.33)*t*2:0.33-(0.33-0.16)*(t-.5)*2,dt=t<.5?0.15-(0.15-0.07)*t*2:0.07-(0.07-0.03)*(t-.5)*2;const raw=fsRgb(hex)||[28,143,155],W=[255,255,255],[h,s0,l0]=lkHsl(raw),s=Math.min(1,s0);
   // the colour itself stays bright (only a very light one is toned down); the dark end of the band, the table heads and the total box
   // take a deep shade of the same hue, where the white text sits
-  let l=l0;for(let i=0;i<60&&fsLum(lkRgb(h,s,l))>0.33;i++)l-=0.01;
-  let d=l*0.62;for(let i=0;i<60&&fsLum(lkRgb(h,s,d))>0.07;i++)d-=0.01;
+  let l=l0;for(let i=0;i<60&&fsLum(lkRgb(h,s,l))>lt;i++)l-=0.01;
+  let d=l*(0.85-0.35*t);for(let i=0;i<80&&fsLum(lkRgb(h,s,d))>dt;i++)d-=0.01;
   const c=lkRgb(h,s,l),qn=lkRgb(h,s,Math.max(0.08,d));
   return {'--qn':fsHex(qn),'--qt':fsHex(c),'--q2':fsHex(fsMix(qn,c,0.5)),'--q3':fsHex(fsMix(raw,W,0.2)),'--qe':fsHex(fsMix(c,W,0.8)),
     '--qs':fsHex(fsMix(c,W,0.9)),'--qz':fsHex(fsMix(c,W,0.965)),'--ql':fsHex(fsMix(c,W,0.78)),'--qo':fsHex(raw),'--qr':fsHex(raw)}}
@@ -35,7 +37,7 @@ function lkVars(hex){const raw=fsRgb(hex)||[28,143,155],W=[255,255,255],[h,s0,l0
 {const f=PRINT.quote;PRINT.quote=function(id){const h=f.apply(this,arguments),C=CO(),Q=(C.quotes||[]).find(q=>q.id===id);
   if(!Q||Q.fcol==null||!Q.fcol||typeof h!=='string'||h.indexOf('<div class="qm"')<0||!lkIs(fsCur(Q)))return h;
   const F=fsForm(fsCur(Q));if(F&&(F.th||F.pr))return h;
-  const st=Q.fcol==='mono'?'':` style="${Object.entries(lkVars(lkHex(C,Q.fcol))).map(([k,v])=>`${k}:${v}`).join(';')}"`;
+  const st=Q.fcol==='mono'?'':` style="${Object.entries(lkVars(lkHex(C,Q.fcol),lkK(Q))).map(([k,v])=>`${k}:${v}`).join(';')}"`;
   return (h.indexOf(FS_CSS)<0?FS_CSS:'')+h.replaceAll('<div class="qm"',`<div class="qm fs-${Q.fcol==='mono'?'mono':'brand lk-c'}"${st}`)}}
 // 4.99.145 (user, 2026-12-06, picked a bright cyan and got dark teal): the title band and the top line end in the colour exactly as picked;
 // the band's text sits on its dark left end, so it still reads
@@ -43,8 +45,8 @@ document.head.insertAdjacentHTML('beforeend',`<style>#print .qm.fs-brand.lk-c .q
 #print .qm.fs-brand.lk-c .qm-bar{background:linear-gradient(90deg,var(--qn) 0%,var(--qt) 50%,var(--qr) 100%)}</style>`);
 
 // a hidden form per colour and page count, only so the card's small picture shows the quotation's own colour (983 fsMini caches by form id)
-function lkMini(Q){const c=lkCol(Q),one=!!Q.one;if(!c&&!one)return 'modern';const C=CO(),id=`lk-${c||'orien'}-${one?1:0}-${(lkHex(C,c)||'').slice(1)}`;
-  if(!fsForm(id)){FS_FORMS.push({id,g:'pvt',n:'ORIEN Modern',d:'',p:0,set:{look:'',one,fcol:c}});FS_HIDE.add(id)}return id}
+function lkMini(Q){const c=lkCol(Q),one=!!Q.one;if(!c&&!one)return 'modern';const C=CO(),id=`lk-${c||'orien'}-${one?1:0}-${(lkHex(C,c)||'').slice(1)}-${c==='own'||c==='logo'?lkK(Q):''}`;
+  if(!fsForm(id)){FS_FORMS.push({id,g:'pvt',n:'ORIEN Modern',d:'',p:0,set:{look:'',one,fcol:c,fshade:lkK(Q)}});FS_HIDE.add(id)}return id}
 FS_HIDE.add('mono');FS_HIDE.add('brand');FS_HIDE.add('short');
 {const F=fsForm('modern');if(F)F.d='แบบเริ่มต้น เลือกสีได้ (ORIEN ขาวดำ สีโลโก้ หรือสีที่เลือกเอง) และย่อให้อยู่ 1 หน้าได้'}
 
@@ -62,6 +64,7 @@ function lkPanel(Q){const C=CO(),c=lkCol(Q),sw=v=>{const x=v==='logo'?(fsRgb(C.f
     return x?`<i style="background:${esc(x)}"></i>`:`<i style="background:conic-gradient(#e33,#ec3,#3c6,#39e,#a3e,#e33)"></i>`};
   const btn=([v,t])=>`<button type="button" class="${c===v?'on':''}" data-a="lkCol" data-id="${Q.id}" data-v="${v}" aria-pressed="${c===v}"${v==='logo'&&!C.logo?' disabled title="ใส่โลโก้บริษัทในตั้งค่าบริษัทก่อน"':''}>${v==='mono'?'<i style="background:linear-gradient(90deg,#111 50%,#fff 50%)"></i>':sw(v)}${t}</button>`;
   return LK_UI+`<div class="lkc"><div class="lkc-r"><b>สีของใบ</b>${LK_COLS.map(btn).join('')}${c==='own'?`<input type="color" data-lkc="${Q.id}" value="${esc(lkHex(C,'own'))}" aria-label="เลือกสีเอง"><small class="muted">สีนี้ใช้กับทุกใบที่เลือก "เลือกสีเอง"</small>`:''}</div>
+    ${c==='own'||c==='logo'?`<div class="lkc-r"><b>ความเข้ม</b><small>อ่อน</small><input type="range" min="0" max="100" step="10" value="${lkK(Q)}" data-lks="${Q.id}" aria-label="ความเข้มของสี" style="width:200px"><small>เข้ม</small><small class="muted">ปรับแล้วดูที่ตัวอย่างใบด้านขวาได้ทันที</small></div>`:''}
     <div class="lkc-r"><b>ความยาว</b><label><input type="checkbox" data-lk1="${Q.id}"${Q.one?' checked':''}> ย่อ 1 หน้า</label><small class="muted">รายการ ยอดรวม และลายเซ็นอยู่หน้าเดียว เหมาะกับงานเล็ก งานซ่อม</small></div></div>`}
 
 // the gallery: one ORIEN Modern card for the four, its picture in the quotation's colour, the colour row under the cards
@@ -79,6 +82,7 @@ ACT.lkCol=async b=>{const C=CO(),Q=C.quotes.find(q=>q.id===b.dataset.id),v=b.dat
   lkMove(Q);Q.fcol=v;save();render();toast(`ใบเสนอราคานี้พิมพ์สี ${(LK_COLS.find(r=>r[0]===v)||[,''])[1]}แล้ว`)};
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;const C=CO();
   if(t.dataset.lk1){const Q=C.quotes.find(q=>q.id===t.dataset.lk1);if(!Q)return;Q.one=!!t.checked;lkMove(Q);save();render();toast(Q.one?'ย่อให้อยู่ 1 หน้าแล้ว':'พิมพ์แบบเต็มแล้ว')}
+  else if(t.dataset.lks){const Q=C.quotes.find(q=>q.id===t.dataset.lks);if(!Q)return;Q.fshade=Math.max(0,Math.min(100,Number(t.value)||0));save();render()}
   else if(t.dataset.lkc){const Q=C.quotes.find(q=>q.id===t.dataset.lkc);if(!Q||!fsRgb(t.value))return;C.formColor=t.value;lkMove(Q);Q.fcol='own';save();render()}});
 
 // the line above the quotation lines (939) names the colour and the page count
