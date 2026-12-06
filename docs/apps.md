@@ -14,7 +14,9 @@ sales/     ORIEN (เดิม ORIEN ฝ่ายขาย)   index.html + app.j
 shared/    ของที่ทุกโปรแกรมใช้ร่วม: update.js (ปุ่มอัปเดตโปรแกรม), feedback.js (กล่องแจ้งปัญหา),
            licence.js (รหัสเปิดใช้งานของ MEP และ BIM), files.js (บันทึกโครงการลงโฟลเดอร์ในเครื่อง), sw.js (เปิดแบบออฟไลน์), icons/ (ไอคอน PENUM), landing.html (หน้าแรกของเว็บ)
 tools/     สคริปต์: apps.mjs (รายชื่อโปรแกรม), build-pages.mjs (สร้างเว็บ), check-apps.mjs (ตรวจ), src.mjs (รวม/ตัดไฟล์ย่อย),
-           sync-feedback.mjs (คัดลอกกล่องแจ้งปัญหาเข้าแต่ละโปรแกรม), SQL ของ Supabase, help/ (ตัวสร้างคู่มือ PM)
+           sync-feedback.mjs (คัดลอกกล่องแจ้งปัญหาเข้าแต่ละโปรแกรม), SQL ของ Supabase, help/ (ตัวสร้างคู่มือ PM),
+           native/ (สร้าง ทดสอบ และออกรุ่นแอปติดตั้ง)
+android/   PENUM สำหรับ Android (แอปติดตั้งบนแท็บเล็ต/มือถือ)      desktop/   PENUM สำหรับ Windows (ตัวติดตั้ง .exe)
 ```
 
 ที่อยู่บนเว็บไม่เปลี่ยน: `/penum/pm/`, `/penum/mep/`, `/penum/bim/`, `/penum/sales/` และไอคอนยังอยู่ที่ `/penum/icons/`
@@ -381,6 +383,45 @@ payload ยังเป็น `v:1` เพื่อให้ PM รุ่นเ�
 
 ปุ่ม PENUM PM / MEP / BIM เปิดอีกโปรแกรมในหน้าต่างชื่อ `penum-pm`, `penum-mep`, `penum-bim`
 กดซ้ำจะเรียกหน้าต่างเดิมขึ้นมาโดยไม่โหลดใหม่ จึงวางแต่ละโปรแกรมไว้คนละจอได้ (MEP/BIM: `goApp()`, PM: ลิงก์ `target="penum-…"`)
+
+## แอปติดตั้ง: PENUM สำหรับ Android และ Windows
+
+ทั้งสองแอปเป็น "กรอบ" ที่เปิดหน้าเว็บเดิม (fongdabo.github.io/penum/pm/, mep/, bim/) ไม่ได้มีโปรแกรมสำเนาของตัวเอง
+PM/MEP/BIM รุ่นใหม่จึงถึงผู้ใช้เองเหมือนในเบราว์เซอร์ ต้องออกแอปรุ่นใหม่เฉพาะเมื่อ `android/` หรือ `desktop/` เปลี่ยน
+โดยเพิ่ม `version` ใน `desktop/src-tauri/tauri.conf.json` (Android ใช้เลขเดียวกัน, versionCode = major×10000 + minor×100 + patch)
+
+**Android** (`android/`, Trusted Web Activity ของ androidbrowserhelper)
+- APK เดียว ได้ไอคอน 3 ตัว (`PmActivity`, `MepActivity`, `BimActivity` ใน `LauncherActivity.java`) แต่ละตัวมี task ของตัวเอง จึงแยกกันในรายการแอปล่าสุด
+- เปิดใน Chrome เสมอถ้ามี Chrome (งาน รหัสเปิดใช้งาน และการเข้าระบบที่อยู่ใน Chrome ใช้ต่อได้เลย)
+- ไฟล์ .penpm/.penmep/.penbim จากตัวจัดการไฟล์เข้า activity-alias `PmFile`/`MepFile`/`BimFile` แล้วถึงหน้าเว็บทาง `launchQueue`
+- ปุ่มเปิดอีกโปรแกรม (`goApp`, โครงการของบริษัท): `shared/native.js` เปลี่ยน `window.open('', 'penum-mep')` เป็น intent ไปที่โปรแกรมนั้นของแอป
+  ถ้าโปรแกรมเปิดอยู่แล้ว `LauncherActivity.alreadyOpen()` แค่เรียกขึ้นมา ไม่โหลดใหม่ (หน้าเว็บรู้ว่าอยู่ในแอปจาก referrer `android-app://io.github.fongdabo.penum`)
+- เต็มจอ (ไม่มีแถบที่อยู่เว็บ) ต้องมีไฟล์ `https://fongdabo.github.io/.well-known/assetlinks.json` ที่มี SHA-256 ของกุญแจแอป
+  ไฟล์นี้อยู่ได้ที่เดียวคือ repo สาธารณะชื่อ `Fongdabo.github.io` (ใส่ไฟล์ `.nojekyll` ด้วย ไม่งั้นโฟลเดอร์ที่ขึ้นต้นด้วยจุดไม่ขึ้นเว็บ)
+
+**Windows** (`desktop/`, Tauri 2 + WebView2)
+- `PENUM.exe --app pm|mep|bim` เปิดโปรแกรมนั้น, `PENUM.exe <ไฟล์>` เปิดไฟล์ในโปรแกรมของมัน, ไม่มีอะไรเลยเปิดหน้าเลือกโปรแกรม (`desktop/home/`)
+  เปิดซ้ำได้หน้าต่างเดิม (single instance) แต่ละโปรแกรมมีหน้าต่างและไอคอนบนแถบงานของตัวเอง (AppUserModelID `io.github.fongdabo.penum.<pm|mep|bim>`)
+- `src/site.js` ถูกใส่ในทุกหน้าของเว็บที่แอปเปิด: `window.__penumShell`, ปุ่มเปิดอีกโปรแกรม (`open_app`), `launchQueue` สำหรับไฟล์ที่ดับเบิลคลิก
+  (`take_files`/`read_file`) ลิงก์นอกเว็บเปิดในเบราว์เซอร์ปกติ หน้าต่าง pop-up ของเว็บ (พิมพ์ ฯลฯ) เปิดในแอป
+- ตัวติดตั้ง NSIS แบบต่อผู้ใช้ (`%LOCALAPPDATA%\PENUM`) ภาษาไทย (`nsis/Thai.nsh`) `nsis/hooks.nsh` เพิ่มไอคอน PENUM PM/MEP/BIM ในเมนู Start
+  (และเดสก์ท็อปถ้าติ๊ก) และไอคอนของไฟล์แต่ละชนิด ไม่ผูก .dwg (เป็นของ AutoCAD)
+- อัปเดตตัวเอง: ตรวจ `releases/latest/download/latest.json` 10 วินาทีหลังเปิดและทุก 12 ชั่วโมง ถามเป็นภาษาไทยก่อนติดตั้ง
+  ไฟล์ติดตั้งต้องเซ็นด้วยกุญแจอัปเดต (ตรวจกับ pubkey ที่ใส่ตอนสร้าง) หน้าอัปเดตโปรแกรมของเว็บมีปุ่ม "ตรวจหาแอปรุ่นใหม่" เมื่ออยู่ในแอป
+- ข้อมูลในแอปแยกจาก Edge/Chrome (WebView2 เก็บใน `%LOCALAPPDATA%\io.github.fongdabo.penum`) ย้ายงานเข้าแอปด้วย: PM ต่อคลาวด์ด้วยลิงก์ผู้ดูแล,
+  MEP/BIM ใส่รหัสเปิดใช้งานแล้วเปิดจากโครงการของบริษัท หรือเปิดไฟล์งาน · ถอนการติดตั้งแล้วติ๊ก "ลบข้อมูลแอป" = งานที่ยังไม่บันทึกลงไฟล์/คลาวด์หาย
+- บันทึกการทำงาน: `%LOCALAPPDATA%\io.github.fongdabo.penum\logs\penum.log`
+
+**สร้างและออกรุ่น** (`.github/workflows/native-apps.yml`, `tools/native/`)
+- PR ที่แก้ `android/`, `desktop/`, `tools/native/`: สร้างทั้งสองแอป ลองบนเครื่องจำลองแท็บเล็ต Android และเครื่อง Windows ของ GitHub
+  (ติดตั้งจริง เปิดทุกโปรแกรม เปิดไฟล์ ถามหน้าเว็บผ่าน DevTools ด้วย `tools/native/cdp.mjs`) แล้วเก็บแอป ภาพ และ log ไว้ใน draft release `native-test-<branch>`
+- main: ออก release `apps-v<version>` (PENUM-Android.apk/.aab, PENUM-Windows-Setup.exe + .sig, latest.json) ครั้งเดียวต่อรุ่น และเฉพาะเมื่อมีกุญแจ
+  หน้าแรกของเว็บ (`shared/landing.html`) แสดงปุ่มดาวน์โหลดเองเมื่อมี release นี้
+- กุญแจ: เจ้าของ repo ตั้ง secret `PENUM_KEYS_PASS` (ยาว 20 ตัวขึ้นไป เก็บไว้เอง) รอบถัดไป `prepare.sh` สร้างกุญแจเซ็น Android และกุญแจอัปเดต Windows
+  ใน GitHub เอง เข้ารหัสด้วย secret นั้นเก็บใน draft release `native-keys` (ห้ามลบ) และบอกแค่ส่วนสาธารณะใน notice "Release keys made"
+  ไม่มีใครเห็นกุญแจลับ · กุญแจหายหรือลืมรหัส = แอปที่ติดตั้งแล้วอัปเดตไม่ได้ (Android ต้องลบแล้วติดตั้งใหม่ งานใน Chrome ไม่หาย, Windows ต้องดาวน์โหลดตัวติดตั้งเอง)
+- ลงร้านค้าภายหลังได้: Google Play ใช้ไฟล์ .aab (บัญชีผู้พัฒนาจ่ายครั้งเดียว), iPhone/iPad ต้องมี Mac และบัญชี Apple Developer รายปี,
+  ใบรับรองเซ็นโค้ด Windows ทำให้ไม่มีกล่องเตือน SmartScreen (รายปี) ยังไม่ได้ทำทั้งสามอย่าง
 
 ## คำสั่ง
 
