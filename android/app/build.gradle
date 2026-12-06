@@ -1,0 +1,71 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The site the app runs. Every program is a folder of it: <site>pm/, <site>mep/, <site>bim/.
+// Never change it once the app is out: the app's link to the site (assetlinks.json) and the work Chrome holds
+// on the device both belong to this address.
+def SITE_HOST = 'fongdabo.github.io'
+def SITE = "https://${SITE_HOST}/penum/"
+
+// The app's version is the one of PENUM for Windows (desktop/src-tauri/tauri.conf.json): both are released together
+// by .github/workflows/native-apps.yml. 1.2.3 is version code 10203, so every new version installs over the last.
+def NATIVE_VERSION = new groovy.json.JsonSlurper().parse(rootProject.file('../desktop/src-tauri/tauri.conf.json')).version
+def (vMajor, vMinor, vPatch) = NATIVE_VERSION.tokenize('.').collect { it as int }
+
+// The release key is made once by CI and kept encrypted with the PENUM_KEYS_PASS secret (native-apps.yml); CI opens
+// it and passes it here. A build without it is signed with a throwaway debug key and is only for trying out.
+def keystore = System.getenv('PENUM_ANDROID_KEYSTORE')
+
+android {
+    namespace 'io.github.fongdabo.penum'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.fongdabo.penum'
+        minSdk 24
+        targetSdk 36
+        // A new app version is only needed when this folder changes; new versions of PM, MEP and BIM come from the site.
+        versionCode vMajor * 10000 + vMinor * 100 + vPatch
+        versionName NATIVE_VERSION
+
+        resValue 'string', 'hostName', SITE_HOST
+        resValue 'string', 'siteUrl', SITE
+        resValue 'string', 'pmUrl', SITE + 'pm/'
+        resValue 'string', 'mepUrl', SITE + 'mep/'
+        resValue 'string', 'bimUrl', SITE + 'bim/'
+        resValue 'string', 'providerAuthority', 'io.github.fongdabo.penum.fileprovider'
+    }
+
+    signingConfigs {
+        release {
+            if (keystore) {
+                storeFile file(keystore)
+                storePassword System.getenv('PENUM_ANDROID_STORE_PASS')
+                keyAlias System.getenv('PENUM_ANDROID_KEY_ALIAS') ?: 'penum'
+                keyPassword System.getenv('PENUM_ANDROID_KEY_PASS') ?: System.getenv('PENUM_ANDROID_STORE_PASS')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig keystore ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}

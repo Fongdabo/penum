@@ -1,0 +1,204 @@
+# PENUM as installed apps: PENUM for Android (android/) and PENUM for Windows (desktop/). Both open the programs of the site
+# (fongdabo.github.io/penum), so new versions of PM, MEP and BIM reach them without a new app; an app is only rebuilt and
+# released when its own version (desktop/src-tauri/tauri.conf.json) changes.
+#
+# On a pull request that touches the apps (or when run by hand): builds both, tries them (Android emulator, Windows runner)
+# and puts the apps, pictures and logs on a draft release native-test-<branch>.
+# On main: once per version, and only with the release keys, puts the apps out as release apps-v<version>.
+# The release keys are made and kept by tools/native/prepare.sh (secret PENUM_KEYS_PASS). See docs/apps.md.
+name: Native apps
+
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'desktop/**'
+      - 'tools/native/**'
+      - '.github/workflows/native-apps.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: native-apps-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    # one at a time across the repository: the release keys are made at most once
+    concurrency:
+      group: native-apps-keys
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
+      keys: ${{ steps.plan.outputs.keys }}
+      windows: ${{ steps.plan.outputs.windows }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PENUM_KEYS_PASS: ${{ secrets.PENUM_KEYS_PASS }}
+        run: bash tools/native/prepare.sh
+
+  android:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Open the release keys
+        if: needs.plan.outputs.keys == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PENUM_KEYS_PASS: ${{ secrets.PENUM_KEYS_PASS }}
+        run: bash tools/native/open-keys.sh "$RUNNER_TEMP/keys"
+      - name: Build
+        env:
+          PENUM_ANDROID_STORE_PASS: ${{ secrets.PENUM_KEYS_PASS }}
+        run: |
+          mkdir -p out
+          if [ -f "$RUNNER_TEMP/keys/android-release.p12" ]; then export PENUM_ANDROID_KEYSTORE="$RUNNER_TEMP/keys/android-release.p12"; fi
+          cd android
+          set +e
+          ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease > ../out/android-build.txt 2>&1
+          code=$?
+          set -e
+          tail -n 40 ../out/android-build.txt
+          if [ $code -ne 0 ]; then bash ../tools/native/annotate.sh error "Android build failed" ../out/android-build.txt 6000; exit $code; fi
+          cp app/build/outputs/apk/release/app-release.apk ../out/PENUM-Android.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../out/PENUM-Android.aab
+          bt=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          "$ANDROID_HOME/build-tools/$bt/apksigner" verify --print-certs ../out/PENUM-Android.apk | tee ../out/android-cert.txt
+          echo "::notice title=Android app::$(ls -l ../out/PENUM-Android.apk | awk '{print $5}') bytes, $(grep -m1 'SHA-256' ../out/android-cert.txt)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android
+          path: out/
+          if-no-files-found: ignore
+
+  android-test:
+    needs: [plan, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: android
+          path: out
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Try the app on an Android tablet emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_c
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: bash tools/native/android-smoke.sh out/PENUM-Android.apk shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-test
+          path: shots/
+          if-no-files-found: ignore
+
+  windows:
+    needs: plan
+    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.windows == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+      - name: Open the release keys
+        if: needs.plan.outputs.keys == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PENUM_KEYS_PASS: ${{ secrets.PENUM_KEYS_PASS }}
+        run: bash tools/native/open-keys.sh "$RUNNER_TEMP/keys"
+      - name: Build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.PENUM_KEYS_PASS }}
+        run: |
+          mkdir -p out
+          cd desktop
+          npm ci
+          conf='{}'
+          if [ -f "$RUNNER_TEMP/keys/tauri-updater.key" ]; then
+            export TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/keys/tauri-updater.key")"
+            conf=$(node -e 'console.log(JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:require("fs").readFileSync(process.argv[1],"utf8").trim()}}}))' "$RUNNER_TEMP/keys/tauri-updater.key.pub")
+          fi
+          echo "$conf" > "$RUNNER_TEMP/tauri-extra.json"
+          set +e
+          npx tauri build --ci --config "$RUNNER_TEMP/tauri-extra.json" > ../out/windows-build.txt 2>&1
+          code=$?
+          set -e
+          tail -n 40 ../out/windows-build.txt
+          if [ $code -ne 0 ]; then bash ../tools/native/annotate.sh error "Windows build failed" ../out/windows-build.txt 6000; exit $code; fi
+          exe=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)
+          cp "$exe" ../out/PENUM-Windows-Setup.exe
+          if [ -f "$exe.sig" ]; then cp "$exe.sig" ../out/PENUM-Windows-Setup.exe.sig; fi
+          echo "::notice title=Windows app::$(ls -l ../out/PENUM-Windows-Setup.exe | awk '{print $5}') bytes"
+      - name: Try the app on Windows
+        shell: pwsh
+        run: ./tools/native/windows-smoke.ps1 -Setup out/PENUM-Windows-Setup.exe -Out shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: out/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-test
+          path: shots/
+          if-no-files-found: ignore
+
+  deliver:
+    needs: [plan, android, android-test, windows]
+    if: always() && needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Release (main) or test build (branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          PUBLISH: ${{ needs.plan.outputs.publish == 'true' && needs.android.result == 'success' && needs.windows.result == 'success' }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: bash tools/native/deliver.sh dist
