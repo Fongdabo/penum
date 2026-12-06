@@ -45,8 +45,8 @@ document.head.insertAdjacentHTML('beforeend',`<style>#print .qm.fs-brand.lk-c .q
 #print .qm.fs-brand.lk-c .qm-bar{background:linear-gradient(90deg,var(--qn) 0%,var(--qt) 50%,var(--qr) 100%)}</style>`);
 
 // a hidden form per colour and page count, only so the card's small picture shows the quotation's own colour (983 fsMini caches by form id)
-function lkMini(Q){const c=lkCol(Q),one=!!Q.one;if(!c&&!one)return 'modern';const C=CO(),id=`lk-${c||'orien'}-${one?1:0}-${(lkHex(C,c)||'').slice(1)}-${c==='own'||c==='logo'?lkK(Q):''}`;
-  if(!fsForm(id)){FS_FORMS.push({id,g:'pvt',n:'ORIEN Modern',d:'',p:0,set:{look:'',one,fcol:c,fshade:lkK(Q)}});FS_HIDE.add(id)}return id}
+function lkMini(Q){const c=lkCol(Q),one=!!Q.one;if(!c&&!one&&!Q.fsoft)return 'modern';const C=CO(),id=`lk-${c||'orien'}-${one?1:0}-${Q.fsoft&&c!=='mono'?'s':''}-${(lkHex(C,c)||'').slice(1)}-${c==='own'||c==='logo'?lkK(Q):''}`;
+  if(!fsForm(id)){FS_FORMS.push({id,g:'pvt',n:'ORIEN Modern',d:'',p:0,set:{look:'',one,fcol:c,fshade:lkK(Q),fsoft:Q.fsoft&&c!=='mono'?1:0}});FS_HIDE.add(id)}return id}
 FS_HIDE.add('mono');FS_HIDE.add('brand');FS_HIDE.add('short');
 {const F=fsForm('modern');if(F)F.d='แบบเริ่มต้น เลือกสีได้ (ORIEN ขาวดำ สีโลโก้ หรือสีที่เลือกเอง) และย่อให้อยู่ 1 หน้าได้'}
 
@@ -65,6 +65,7 @@ function lkPanel(Q){const C=CO(),c=lkCol(Q),sw=v=>{const x=v==='logo'?(fsRgb(C.f
   const btn=([v,t])=>`<button type="button" class="${c===v?'on':''}" data-a="lkCol" data-id="${Q.id}" data-v="${v}" aria-pressed="${c===v}"${v==='logo'&&!C.logo?' disabled title="ใส่โลโก้บริษัทในตั้งค่าบริษัทก่อน"':''}>${v==='mono'?'<i style="background:linear-gradient(90deg,#111 50%,#fff 50%)"></i>':sw(v)}${t}</button>`;
   return LK_UI+`<div class="lkc"><div class="lkc-r"><b>สีของใบ</b>${LK_COLS.map(btn).join('')}${c==='own'?`<input type="color" data-lkc="${Q.id}" value="${esc(lkHex(C,'own'))}" aria-label="เลือกสีเอง"><small class="muted">สีนี้ใช้กับทุกใบที่เลือก "เลือกสีเอง"</small>`:''}</div>
     ${c==='own'||c==='logo'?`<div class="lkc-r"><b>ความเข้ม</b><small>อ่อน</small><input type="range" min="0" max="100" step="10" value="${lkK(Q)}" data-lks="${Q.id}" aria-label="ความเข้มของสี" style="width:200px"><small>เข้ม</small><small class="muted">ปรับแล้วดูที่ตัวอย่างใบด้านขวาได้ทันที</small></div>`:''}
+${c!=='mono'?`<div class="lkc-r"><b>พื้นแถบ</b>${[[0,'สีเข้ม ตัวหนังสือขาว'],[1,'สีอ่อน ตัวหนังสือสี']].map(([v,t])=>`<button type="button" class="${!!Q.fsoft===!!v?'on':''}" data-a="lkSoft" data-id="${Q.id}" data-v="${v}" aria-pressed="${!!Q.fsoft===!!v}"><i style="background:${v?'var(--surface)':'#16324F'};border-color:#1C8F9B"></i>${t}</button>`).join('')}<small class="muted">หัวใบ หัวตาราง และยอดรวม</small></div>`:''}
     <div class="lkc-r"><b>ความยาว</b><label><input type="checkbox" data-lk1="${Q.id}"${Q.one?' checked':''}> ย่อ 1 หน้า</label><small class="muted">รายการ ยอดรวม และลายเซ็นอยู่หน้าเดียว เหมาะกับงานเล็ก งานซ่อม</small></div></div>`}
 
 // the gallery: one ORIEN Modern card for the four, its picture in the quotation's colour, the colour row under the cards
@@ -107,3 +108,22 @@ function lkLogoTrim(){const C=CO();if(!C||!C.logo)return;const k=lkLogoKey(C);if
   lkLogoTrim();const u=LK_LG.k===lkLogoKey(C)&&LK_LG.u?LK_LG.u:C.logo;
   return h.replace(`<div class="qm-h"><div><img src="${C.logo}" alt="">`,`<div class="qm-h"><div class="lk-lgw"><img class="lk-lg" src="${u}" alt="">`).replaceAll(`<div class="qm-h"><div><img src="${C.logo}" alt="">`,`<div class="qm-h"><div class="lk-lgw"><img class="lk-lg" src="${u}" alt="">`)}}
 document.head.insertAdjacentHTML('beforeend',`<style>#print .qm .qm-h img.lk-lg{height:auto;max-height:72px;width:auto;max-width:330px;display:block}</style>`);
+
+// 4.99.148 (user, 2026-12-06, showing the number box: "ถ้าอยากปรับให้สีประมาณนี้ละต้องทำยังไง"): พื้นแถบ สีอ่อน, Q.fsoft. The title band,
+// table heads, total rows and grand total take the pale tint of the colour (--qs) with text in its deep shade (--qn), as the number box does.
+// Any colour but ขาวดำ; ORIEN uses its own variables.
+{const f=PRINT.quote;PRINT.quote=function(id){const h=f.apply(this,arguments),C=CO(),Q=(C.quotes||[]).find(q=>q.id===id);
+  if(!Q||!Q.fsoft||Q.fcol==='mono'||typeof h!=='string'||h.indexOf('<div class="qm')<0||!lkIs(fsCur(Q)))return h;const F=fsForm(fsCur(Q));if(F&&(F.th||F.pr))return h;
+  return h.replace(/<div class="qm(?=[ "])/g,'<div class="qm lk-soft')}}
+ACT.lkSoft=b=>{const Q=CO().quotes.find(q=>q.id===b.dataset.id);if(!Q)return;lkMove(Q);Q.fsoft=b.dataset.v==='1'?1:0;save();render()};
+{const S0='#print div.qm.lk-soft.lk-soft';document.head.insertAdjacentHTML('beforeend',`<style>
+${S0} .qm-ti{background:var(--qs)!important;color:var(--qn);border:1px solid var(--ql)}
+${S0} .qm-ti:before,${S0} .qm-ti:after{display:none}
+${S0} .qm-ti small{color:var(--qt)!important}${S0} .qm-ti h1{color:var(--qn)!important}${S0} .qm-ti p{color:var(--qn)!important;opacity:.8}
+${S0} table.qm-t thead tr.ch th{background:var(--qs)!important;color:var(--qn)!important;border-right:1px solid #fff}
+${S0} table.qm-t thead tr.ch2 th{background:var(--qz)!important;color:var(--qn)!important}
+${S0} table.qm-t thead th .en,${S0} table.qm-t tr.tt td .en,${S0} .qm-tot div.gt .en,${S0} .sow-h small{color:var(--qt)!important}
+${S0} table.qm-t tr.tt td{background:var(--qs)!important;color:var(--qn)!important;border-top:1.5px solid var(--qt)}
+${S0} .qm-tot div.gt{background:var(--qs)!important;color:var(--qn)!important;border-top:1.5px solid var(--qt)}${S0} .qm-tot div.gt b,${S0} .qm-tot div.gt span{color:var(--qn)!important}
+${S0} .sow-h{background:var(--qs)!important;color:var(--qn)!important;border:1px solid var(--ql)}
+</style>`)}
