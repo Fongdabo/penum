@@ -29,14 +29,18 @@ function lkVars(hex){const raw=fsRgb(hex)||[28,143,155],W=[255,255,255],[h,s0,l0
   let d=l*0.62;for(let i=0;i<60&&fsLum(lkRgb(h,s,d))>0.07;i++)d-=0.01;
   const c=lkRgb(h,s,l),qn=lkRgb(h,s,Math.max(0.08,d));
   return {'--qn':fsHex(qn),'--qt':fsHex(c),'--q2':fsHex(fsMix(qn,c,0.5)),'--q3':fsHex(fsMix(raw,W,0.2)),'--qe':fsHex(fsMix(c,W,0.8)),
-    '--qs':fsHex(fsMix(c,W,0.9)),'--qz':fsHex(fsMix(c,W,0.965)),'--ql':fsHex(fsMix(c,W,0.78)),'--qo':fsHex(raw)}}
+    '--qs':fsHex(fsMix(c,W,0.9)),'--qz':fsHex(fsMix(c,W,0.965)),'--ql':fsHex(fsMix(c,W,0.78)),'--qo':fsHex(raw),'--qr':fsHex(raw)}}
 
 // the colour over the print: the same classes 983 used for its mono and brand forms
 {const f=PRINT.quote;PRINT.quote=function(id){const h=f.apply(this,arguments),C=CO(),Q=(C.quotes||[]).find(q=>q.id===id);
   if(!Q||Q.fcol==null||!Q.fcol||typeof h!=='string'||h.indexOf('<div class="qm"')<0||!lkIs(fsCur(Q)))return h;
   const F=fsForm(fsCur(Q));if(F&&(F.th||F.pr))return h;
   const st=Q.fcol==='mono'?'':` style="${Object.entries(lkVars(lkHex(C,Q.fcol))).map(([k,v])=>`${k}:${v}`).join(';')}"`;
-  return (h.indexOf(FS_CSS)<0?FS_CSS:'')+h.replaceAll('<div class="qm"',`<div class="qm fs-${Q.fcol==='mono'?'mono':'brand'}"${st}`)}}
+  return (h.indexOf(FS_CSS)<0?FS_CSS:'')+h.replaceAll('<div class="qm"',`<div class="qm fs-${Q.fcol==='mono'?'mono':'brand lk-c'}"${st}`)}}
+// 4.99.145 (user, 2026-12-06, picked a bright cyan and got dark teal): the title band and the top line end in the colour exactly as picked;
+// the band's text sits on its dark left end, so it still reads
+document.head.insertAdjacentHTML('beforeend',`<style>#print .qm.fs-brand.lk-c .qm-ti{background:linear-gradient(110deg,var(--qn) 0%,var(--q2) 38%,var(--qt) 68%,var(--qr) 100%)}
+#print .qm.fs-brand.lk-c .qm-bar{background:linear-gradient(90deg,var(--qn) 0%,var(--qt) 50%,var(--qr) 100%)}</style>`);
 
 // a hidden form per colour and page count, only so the card's small picture shows the quotation's own colour (983 fsMini caches by form id)
 function lkMini(Q){const c=lkCol(Q),one=!!Q.one;if(!c&&!one)return 'modern';const C=CO(),id=`lk-${c||'orien'}-${one?1:0}-${(lkHex(C,c)||'').slice(1)}`;
