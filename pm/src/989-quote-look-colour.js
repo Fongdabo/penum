@@ -90,7 +90,7 @@ if(typeof qfcBar==='function'){const f=qfcBar;qfcBar=function(Q){const h=f.apply
   const c=lkCol(Q),t='ORIEN Modern'+(c?' · '+(LK_COLS.find(r=>r[0]===c)||[,''])[1]:'')+(Q.one?' · ย่อ 1 หน้า':'');
   return h.replace(/(พิมพ์เป็น <b>)[^<]*(<\/b>)/,`$1${esc(t)}$2`)}}
 
-// 4.99.146 (user, 2026-12-06: "กับโลโก้บริษัท ให้เติมช่องหรือใหญ่กว่านี้"): the logo on the quotation was 46 px high and a logo file with
+// 4.99.147 (user, 2026-12-06: "กับโลโก้บริษัท ให้เติมช่องหรือใหญ่กว่านี้"): the logo on the quotation was 46 px high and a logo file with
 // white or clear margins printed even smaller. The header logo is now cut to its drawn part (empty margins trimmed once per logo,
 // kept in memory) and printed larger.
 let LK_LG={k:'',u:''};
