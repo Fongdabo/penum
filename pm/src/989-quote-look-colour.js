@@ -89,3 +89,21 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return
 if(typeof qfcBar==='function'){const f=qfcBar;qfcBar=function(Q){const h=f.apply(this,arguments);if(!Q||!lkIs(fsCur(Q)))return h;const k=qForm(Q);if(k==='G'||k==='E')return h;
   const c=lkCol(Q),t='ORIEN Modern'+(c?' · '+(LK_COLS.find(r=>r[0]===c)||[,''])[1]:'')+(Q.one?' · ย่อ 1 หน้า':'');
   return h.replace(/(พิมพ์เป็น <b>)[^<]*(<\/b>)/,`$1${esc(t)}$2`)}}
+
+// 4.99.147 (user, 2026-12-06: "กับโลโก้บริษัท ให้เติมช่องหรือใหญ่กว่านี้"): the logo on the quotation was 46 px high and a logo file with
+// white or clear margins printed even smaller. The header logo is now cut to its drawn part (empty margins trimmed once per logo,
+// kept in memory) and printed larger.
+let LK_LG={k:'',u:''};
+function lkLogoTrim(){const C=CO();if(!C||!C.logo)return;const k=lkLogoKey(C);if(LK_LG.k===k)return;LK_LG={k,u:''};const im=new Image();
+  im.onload=()=>{try{const w=im.naturalWidth,h=im.naturalHeight;if(!w||!h)return;const cv=document.createElement('canvas');cv.width=w;cv.height=h;const x=cv.getContext('2d');x.drawImage(im,0,0);
+    const d=x.getImageData(0,0,w,h).data;let x0=w,y0=h,x1=-1,y1=-1;
+    for(let y=0;y<h;y++)for(let i=0;i<w;i++){const o=(y*w+i)*4;if(d[o+3]<24||(d[o]>238&&d[o+1]>238&&d[o+2]>238))continue;if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y}
+    if(x1<0)return;const p=Math.round(Math.max(w,h)*0.01);x0=Math.max(0,x0-p);y0=Math.max(0,y0-p);x1=Math.min(w-1,x1+p);y1=Math.min(h-1,y1+p);
+    const cw=x1-x0+1,ch=y1-y0+1;if(cw*ch>w*h*0.94){if(LK_LG.k===k)LK_LG.u=C.logo;return}
+    const c2=document.createElement('canvas');c2.width=cw;c2.height=ch;c2.getContext('2d').drawImage(cv,x0,y0,cw,ch,0,0,cw,ch);if(LK_LG.k===k)LK_LG.u=c2.toDataURL('image/png')}catch(e){console.error(e)}};
+  im.src=C.logo}
+{const f=render;render=function(){const r=f.apply(this,arguments);try{lkLogoTrim()}catch(e){}return r}}
+{const f=PRINT.quote;PRINT.quote=function(){let h=f.apply(this,arguments);const C=CO();if(typeof h!=='string'||!C||!C.logo||h.indexOf('<div class="qm-h">')<0)return h;
+  lkLogoTrim();const u=LK_LG.k===lkLogoKey(C)&&LK_LG.u?LK_LG.u:C.logo;
+  return h.replace(`<div class="qm-h"><div><img src="${C.logo}" alt="">`,`<div class="qm-h"><div class="lk-lgw"><img class="lk-lg" src="${u}" alt="">`).replaceAll(`<div class="qm-h"><div><img src="${C.logo}" alt="">`,`<div class="qm-h"><div class="lk-lgw"><img class="lk-lg" src="${u}" alt="">`)}}
+document.head.insertAdjacentHTML('beforeend',`<style>#print .qm .qm-h img.lk-lg{height:auto;max-height:72px;width:auto;max-width:330px;display:block}</style>`);
