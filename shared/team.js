@@ -74,6 +74,11 @@ const T={
   big:['โครงการนี้ใหญ่เกินกว่าจะแชร์ให้บริษัท (เกิน 3 MB หลังบีบอัด) บันทึกลงเครื่องแล้วส่งไฟล์แทน','This project is too big to share with your company (over 3 MB compressed). Save it to a file and send that instead.'],
   full:['พื้นที่ของระบบโครงการของบริษัทเต็ม ติดต่อ ORIEN','Company projects storage is full. Contact ORIEN.'],
   hideT:['เอา “{0}” ออกจากรายการของบริษัท?','Take “{0}” off the company list?'],
+  mvB:['ย้ายไปบริษัทอื่น','Move to another company'],mvT:['ย้าย “{0}” ไปบริษัทไหน?','Move “{0}” to which company?'],
+  mvP:['งานจะไปอยู่ในรายการโครงการของบริษัทที่เลือก และออกจากรายการของ {0} (คนของ {0} จะเปิดงานนี้ไม่ได้อีก) งานที่เก็บในเครื่องนี้ไม่ถูกลบ','It goes into the chosen company\'s project list and leaves {0}\'s (people of {0} can no longer open it). Nothing kept on this device is deleted.'],
+  mvOk:['ย้าย “{0}” ไป {1} แล้ว · แตะชื่อบริษัทบนแถบบนแล้วเลือก {1} เพื่อเปิดงานนี้','Moved “{0}” to {1} · pick {1} from the company name in the top bar to open it'],
+  mvFail:['ย้ายไม่สำเร็จ ลองอีกครั้ง','Could not move it. Try again.'],mvLock:['{0} กำลังแก้งานนี้อยู่ ย้ายได้เมื่อปิดงานแล้ว','{0} is editing it. Move it once they close it.'],
+  mvGone:['(ย้ายไปบริษัทอื่นแล้ว)','(moved to another company)'],
   hideP:['ไม่มีอะไรถูกลบ เครื่องที่มีโครงการนี้อยู่ยังเก็บไว้ แต่จะไม่ส่งเข้ารายการอีก จนกว่าจะกด แสดงอีกครั้ง','Nothing is deleted: devices that have the project keep it, but stop sending it until someone presses Put back.'],
   fail:['เปิดจากรายการของบริษัทไม่สำเร็จ ลองอีกครั้ง','Could not open it from the company list. Try again.'],
   cnt:['{0} โครงการ','{0} projects'],co:['บริษัท {0}','{0}'],
@@ -149,7 +154,9 @@ let TM=null,TMC='';
 function lic(){try{return CFG&&CFG.lic?CFG.lic():window.penumLic&&penumLic.state()||null}catch(e){return null}}          // PENUM PM checks its own code (cfg.lic)
 const PMM=()=>!!CFG&&CFG.app==='pm';          // in PENUM PM: only the updates and the edit requests, no project list or lock
 async function team(){const s=lic();if(!s||!s.code||s.st==='none'||s.st==='ro'||s.st==='wait')return {err:'nolic'};
-  if(TM&&TMC===s.code)return TM;
+  if(TM&&TMC===s.code)return TM;const r=await teamOf(s);if(r.err)return r;ST.lw='';TM=r;TMC=s.code;return TM}
+// any company's list from its code: the one in use (team), or another company's code on this device (ย้ายไปบริษัทอื่น)
+async function teamOf(s){
   try{const c=s.code,cust=String(s.cid||licCid(s.code)||s.co||''),k=hex((await sha('penum-team-c:'+c)).slice(0,16)),ck=await aes(await sha('penum-team-ck:'+c));
     let r=await rpc('penum_team_key_get',{p_k:k});if(r.err)return r;let sec='';
     if(r.j){try{sec=await dec(ck,r.j,1)}catch(e){}}
@@ -157,7 +164,7 @@ async function team(){const s=lic();if(!s||!s.code||s.st==='none'||s.st==='ro'||
       r=await rpc('penum_team_key_add',{p_k:k,p_e:await enc(ck,known||hex(crypto.getRandomValues(new Uint8Array(16))))});if(r.err)return r;
       try{sec=await dec(ck,r.j,1)}catch(e){return {err:'bad'}}}
     const o=ld();o.co=o.co||{};o.co[cust]=sec;sv(o);
-    ST.lw='';TM={t:hex((await sha('penum-team:'+sec)).slice(0,16)),key:await aes(await sha('penum-team-key:'+sec)),co:s.co||''};TMC=c;return TM}
+    return {t:hex((await sha('penum-team:'+sec)).slice(0,16)),key:await aes(await sha('penum-team-key:'+sec)),co:s.co||''}}
   catch(e){return {err:'bad'}}}
 const pk=async id=>hex((await sha('penum-team-p:'+CFG.app+':'+id)).slice(0,16));
 async function who(T,lw){if(!lw)return '';try{return String((await dec(T.key,lw)).n||'')}catch(e){return ''}}
@@ -506,7 +513,7 @@ function vAll(el,r,opt){const live=r.rows.filter(x=>!x.off),off=r.rows.filter(x=
   const row=x=>{const m=x.m,here=CFG.has(m.id),lk=x.lk,s=CFG.sumTxt?CFG.sumTxt(m.sum||{}):'';
     return `<div class="ptm-r${lk&&!lk.me?' lk':''}"><div class="ptm-rn"><b>${esc(m.name||'–')}</b>${lk?`<span class="ptm-pill ${lk.me?'me':'on'}">● ${esc(lk.me?t('editMe'):t('editing',lk.n||'?'))}</span>`:''}${here?`<span class="ptm-pill">${esc(t('here'))}</span>`:''}</div>
       <small>${esc([m.client,m.code].filter(Boolean).join(' · '))}${m.client||m.code?' · ':''}${esc(t('by',m.by||'?'))} · ${esc(when(x.at))}${s?' · '+esc(s):''}</small>
-      <div class="ptm-ra"><button type="button" class="btn sm primary" data-ptm="open" data-p="${x.p}">${esc(lk&&!lk.me?t('look'):t('open'))}</button>${opt.compact?'':`<button type="button" class="btn sm" data-ptm="copy" data-p="${x.p}">${esc(t('copy'))}</button><button type="button" class="btn sm ghost" data-ptm="hide" data-p="${x.p}">${esc(t('hide'))}</button>`}</div></div>`};
+      <div class="ptm-ra"><button type="button" class="btn sm primary" data-ptm="open" data-p="${x.p}">${esc(lk&&!lk.me?t('look'):t('open'))}</button>${opt.compact?'':`<button type="button" class="btn sm" data-ptm="copy" data-p="${x.p}">${esc(t('copy'))}</button><button type="button" class="btn sm ghost" data-ptm="hide" data-p="${x.p}">${esc(t('hide'))}</button>${mvBtn(x)}`}</div></div>`};
   return (opt.compact||live.length<6?'':srch(el))+(L.length?`<div class="ptm-l">${L.map(row).join('')}</div>`:`<p class="ptm-h">${esc(live.length?'–':t('none'))}</p>`)
     +(!opt.compact&&off.length?`<details class="ptm-off"><summary>${esc(t('hidden',off.length))}</summary>${off.map(x=>`<div class="ptm-r"><div class="ptm-rn"><b>${esc(x.m.name||'–')}</b></div><div class="ptm-ra"><button type="button" class="btn sm" data-ptm="show" data-p="${x.p}">${esc(t('show'))}</button></div></div>`).join('')}</details>`:'')}
 // a project as a card, like AutoCAD's Recent page: a picture, the name, when, the figures
@@ -518,7 +525,7 @@ function card(x,o){o=o||{};const m=x.m,lk=x.lk,on=lk&&!lk.me;
 function vMine(el,live,opt){let L=live.filter(mineRow).filter(x=>qOk(el,[x.m.name,x.m.client,x.m.code]));L.sort((a,b)=>String(b.at).localeCompare(String(a.at)));const all=L.length;
   if(opt.compact)L=L.slice(0,opt.max||6);
   const G=live.filter(x=>right(x)==='grant');
-  const extra=x=>opt.compact?'':`<button type="button" class="btn sm" data-ptm="copy" data-p="${x.p}">${esc(t('copy'))}</button><button type="button" class="btn sm ghost" data-ptm="hide" data-p="${x.p}">${esc(t('hide'))}</button>`;
+  const extra=x=>opt.compact?'':`<button type="button" class="btn sm" data-ptm="copy" data-p="${x.p}">${esc(t('copy'))}</button><button type="button" class="btn sm ghost" data-ptm="hide" data-p="${x.p}">${esc(t('hide'))}</button>${mvBtn(x)}`;
   return (opt.compact||all<6?'':srch(el))+(L.length?`<div class="ptm-g">${L.map(x=>card(x,{who:x.m.by&&x.m.by!==shown()?`<small>${esc(t('by',x.m.by))}</small>`:'',act:`<button type="button" class="btn sm primary" data-ptm="open" data-p="${x.p}">${esc(x.lk&&!x.lk.me?t('look'):t('open'))}</button>`+extra(x)})).join('')}</div>`:`<p class="ptm-h">${esc(t('noMine'))}</p>`)
     +(G.length?`<h4>${esc(t('granted'))}</h4><div class="ptm-tb mates">${G.map(x=>mateRow(x)).join('')}</div>`:'')}
 // colleagues' work: whose it is, the job they hold, when it was saved, and what this person may do
@@ -526,7 +533,7 @@ function mateRow(x){const m=x.m,o=owner(x),on=o?nameOf(o.u,o.n):(m.by||'?'),rl=o
   const pill=rt==='adm'?['pAdm','ok']:rt==='free'?['pFree','ok']:g?[g.dec.till?'pTill':'pEver','ok']:w&&w.st==='wait'?['pWait','on']:w&&w.st==='no'?['pNo','no']:['pView',''];
   const look=`<button type="button" class="btn sm" data-ptm="open" data-p="${x.p}">${esc(t('look'))}</button>`;
   const act=rt==='view'?look+(w&&w.st==='wait'?`<button type="button" class="btn sm" data-ptmr="unask" data-id="${esc(w.id)}">${esc(t('unask'))}</button>`:`<button type="button" class="btn sm primary" data-ptmr="ask" data-p="${x.p}">${esc(t(w&&w.st==='no'?'askAgain':'ask'))}</button>`)
-    :`<button type="button" class="btn sm primary" data-ptm="open" data-p="${x.p}">${esc(t('openEd'))}</button>`;
+    :`<button type="button" class="btn sm primary" data-ptm="open" data-p="${x.p}">${esc(t('openEd'))}</button>`+(rt==='adm'||rt==='free'?mvBtn(x):'');
   const lk=x.lk&&!x.lk.me?`<br><small class="ptm-lk">● ${esc(t('editing',x.lk.n||'?'))}</small>`:'';
   return `<div class="ptm-tr"><button type="button" class="ptm-th sm" data-ptm="open" data-p="${x.p}" aria-label="${esc(m.name||'')}">${thumb(x.app,x.p)}</button><span><b>${esc(m.name||'–')}</b>${m.client?`<br><small>${esc(m.client)}</small>`:''}${lk}</span><i class="ptm-app ${x.app}">${x.app.toUpperCase()}</i>
     <span class="ptm-who">${av(o?o.u:m.uid,on)}<span>${esc(on)}${rl?`<br><small>${esc(rl)}</small>`:''}</span></span><small>${esc(full(x.at))}${m.by&&m.by!==on?`<br>${esc(t('by',m.by))}`:''}</small>
@@ -552,6 +559,34 @@ function vFeed(el,opt){const M=me(),f=el._ff||'all',grid=el._fv!=='list',mark=el
     ${chip('all',t('fAll'))}${chip('mep','MEP')}${chip('bim','BIM')}${chip('pm','PM')}${M?chip('mine',t('fMine')):''}${opt.compact?'':srch(el,'q2')}</div>`
     +(items.length?(grid?`<div class="ptm-g">${items.join('')}</div>`:`<div class="ptm-tb">${items.join('')}</div>`):`<p class="ptm-h">${esc(t('fNone'))}</p>`)}
 function refresh(){for(const el of [...VIEWS]){if(!el.isConnected){VIEWS.delete(el);continue}render(el,el._ptm)}}
+/* ย้ายไปบริษัทอื่น (user 2026-12-06, "ทำไมข้อมูลในแท็ปแล็ตไม่อัพเดท"): work saved while the device was on another company's code went
+   into that company's list. With several companies' codes on this device, one project moves at a time: it is written into the chosen
+   company's list (its text says that company, P.co), and the copy left in this company's list is emptied and taken off it, so the
+   people of this company cannot open it any more. Nothing on any device is deleted. */
+function mvTo(){try{const L=window.penumLic&&penumLic.list?penumLic.list():[];return L.filter(y=>y&&y.ok&&!y.use&&y.code)}catch(e){return []}}
+function mvBtn(x){return !PMM()&&x&&(x.app==='mep'||x.app==='bim')&&mvTo().length?`<button type="button" class="btn sm ghost" data-ptm="move" data-p="${x.p}">${esc(t('mvB'))}</button>`:''}
+async function move(T,x){const L=mvTo();if(!L.length)return;if(x.lk&&!x.lk.me){note(t('mvLock',x.lk.n||'?'));return}
+  const here=(lic()||{}).co||'',nm=x.m.name||'';
+  const k=await dlg(t('mvT',nm),`<p>${esc(t('mvP',here))}</p>`,[...L.map((y,i)=>['to'+i,y.co,i===0]),['',t('cancel')]]);
+  const y=L[+String(k||'').slice(2)];if(!/^to\d+$/.test(k||'')||!y)return;
+  try{if(ST.held===x.p)await release();
+    const g=await get(T,x.p);if(!g){note(t('mvFail'));return}
+    const T2=await teamOf({code:y.code,cid:y.who,co:y.co});if(T2.err){note(t('mvFail'));return}
+    let d=g.d;try{const o=JSON.parse(d);if(o&&typeof o==='object'&&!Array.isArray(o)){o.co=y.who;d=JSON.stringify(o)}}catch(e){}
+    const m=Object.assign({},g.m||x.m,{at:Date.now()}),pd=await enc(T2.key,d,1),pm=await enc(T2.key,m);
+    const w0=(base)=>rpc('penum_team_put',{p_t:T2.t,p_p:x.p,p_a:x.app,p_m:pm,p_d:pd,p_base:base,p_dev:dev()});
+    let w=await w0(null);
+    if(!w.err&&(w.j||{}).off){await rpc('penum_team_off',{p_t:T2.t,p_p:x.p,p_off:false});w=await w0(null)}
+    if(!w.err&&(w.j||{}).stale)w=await w0(w.j.stale);
+    if(w.err||!(w.j||{}).at){note((w.j||{}).lock?t('mvLock','?'):t('mvFail'));return}
+    await rpc('penum_team_unlock',{p_t:T2.t,p_p:x.p,p_dev:dev()});
+    // this company's copy: emptied (not a project any more), then off the list
+    const r=await rpc('penum_team_put',{p_t:T.t,p_p:x.p,p_a:x.app,p_m:await enc(T.key,{id:x.m.id,name:t('mvGone'),at:Date.now()}),p_d:await enc(T.key,'-',1),p_base:g.at,p_dev:dev()});
+    if(!r.err&&(r.j||{}).at)await rpc('penum_team_unlock',{p_t:T.t,p_p:x.p,p_dev:dev()});
+    await rpc('penum_team_off',{p_t:T.t,p_p:x.p,p_off:true});
+    try{if(x.app===CFG.app&&CFG.moved)await CFG.moved(x.m.id,y.who)}catch(e){}
+    delete LS[x.app];note(t('mvOk',nm,y.co));refresh()}
+  catch(e){note(t('mvFail'))}}
 async function click(el,ev){const b=ev.target.closest('[data-ptm]');if(!b)return;const k=b.dataset.ptm;
   if(k==='tab'){el._tab=b.dataset.k;el._q='';keep(el);if(el._tab==='feed'){el._fm=feedSeen();const o=ld();o[fsK()]=Date.now();sv(o)}paint(el);VIEWS.forEach(v=>{if(v!==el)paint(v)});return}
   if(k==='ff'){el._ff=b.dataset.k;keep(el);paint(el);return}
@@ -565,6 +600,7 @@ async function click(el,ev){const b=ev.target.closest('[data-ptm]');if(!b)return
   if(k==='hide'){if(rt!=='off'&&rt!=='own'&&rt!=='adm'&&rt!=='free')return;if(await dlg(t('hideT',x.m.name||''),`<p>${esc(t('hideP'))}</p>`,[['go',t('hide'),1],['',t('cancel')]])!=='go')return;
     await rpc('penum_team_off',{p_t:T.t,p_p:x.p,p_off:true});if(x.p===ST.p){ST.held='';ST.other=null}refresh();return}
   if(k==='show'){await rpc('penum_team_off',{p_t:T.t,p_p:x.p,p_off:false});refresh();soon();return}
+  if(k==='move'){if(rt!=='off'&&rt!=='own'&&rt!=='adm'&&rt!=='free')return;b.disabled=true;try{await move(T,x)}finally{b.disabled=false}return}
   if(k==='copy'){const g=await get(T,x.p);if(!g){note(t('fail'));return}await CFG.copy(g.d,x.m);soon();refresh();return}
   if(k==='open'){const view=rt==='view';
     if(!view&&x.lk&&!x.lk.me){const a=await dlg(t('lockT',x.lk.n||'?'),`<p>${esc(t('lockP',x.lk.n||'?',x.m.name||''))}</p>`,[['look',t('look'),1],['copy',t('copy')],['',t('cancel')]]);
