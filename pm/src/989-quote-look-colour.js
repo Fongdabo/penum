@@ -16,11 +16,26 @@ async function lkLogoRead(C){if(!C.logo)return '';if(C.formLogoKey===lkLogoKey(C
 // move an older pick onto the new fields (prints the same)
 function lkMove(Q){if(Q.fcol==null)Q.fcol=lkCol(Q);Q.look='';Q.form=Q.one?'short':'modern'}
 
+// 4.99.144 (user, 2026-12-06: "อยากได้เป็นสีฟ้าสวยๆ แต่เลือกสีแล้วสีฟ้าไม่มา"): 983's fsVars darkens a light colour by mixing in black,
+// which turned a sky blue into a dull dark teal. Here the colour keeps its hue and saturation and only its lightness goes down,
+// as far as white text needs, so the band reads as the colour picked. Old "brand" quotations still print through fsVars, as before.
+const lkHsl=c=>{const [r,g,b]=c.map(x=>x/255),mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,d=mx-mn;let h=0,s=0;
+  if(d){s=d/(1-Math.abs(2*l-1));h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return [h,s,l]};
+const lkRgb=(h,s,l)=>{const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1));return [f(0),f(8),f(4)].map(x=>x*255)};
+function lkVars(hex){const raw=fsRgb(hex)||[28,143,155],W=[255,255,255],[h,s0,l0]=lkHsl(raw),s=Math.min(1,s0);
+  // the colour itself stays bright (only a very light one is toned down); the dark end of the band, the table heads and the total box
+  // take a deep shade of the same hue, where the white text sits
+  let l=l0;for(let i=0;i<60&&fsLum(lkRgb(h,s,l))>0.33;i++)l-=0.01;
+  let d=l*0.62;for(let i=0;i<60&&fsLum(lkRgb(h,s,d))>0.07;i++)d-=0.01;
+  const c=lkRgb(h,s,l),qn=lkRgb(h,s,Math.max(0.08,d));
+  return {'--qn':fsHex(qn),'--qt':fsHex(c),'--q2':fsHex(fsMix(qn,c,0.5)),'--q3':fsHex(fsMix(raw,W,0.2)),'--qe':fsHex(fsMix(c,W,0.8)),
+    '--qs':fsHex(fsMix(c,W,0.9)),'--qz':fsHex(fsMix(c,W,0.965)),'--ql':fsHex(fsMix(c,W,0.78)),'--qo':fsHex(raw)}}
+
 // the colour over the print: the same classes 983 used for its mono and brand forms
 {const f=PRINT.quote;PRINT.quote=function(id){const h=f.apply(this,arguments),C=CO(),Q=(C.quotes||[]).find(q=>q.id===id);
   if(!Q||Q.fcol==null||!Q.fcol||typeof h!=='string'||h.indexOf('<div class="qm"')<0||!lkIs(fsCur(Q)))return h;
   const F=fsForm(fsCur(Q));if(F&&(F.th||F.pr))return h;
-  const st=Q.fcol==='mono'?'':` style="${Object.entries(fsVars(lkHex(C,Q.fcol))).map(([k,v])=>`${k}:${v}`).join(';')}"`;
+  const st=Q.fcol==='mono'?'':` style="${Object.entries(lkVars(lkHex(C,Q.fcol))).map(([k,v])=>`${k}:${v}`).join(';')}"`;
   return (h.indexOf(FS_CSS)<0?FS_CSS:'')+h.replaceAll('<div class="qm"',`<div class="qm fs-${Q.fcol==='mono'?'mono':'brand'}"${st}`)}}
 
 // a hidden form per colour and page count, only so the card's small picture shows the quotation's own colour (983 fsMini caches by form id)
