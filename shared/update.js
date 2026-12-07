@@ -5,7 +5,8 @@
    - เมนู gets "อัปเดตโปรแกรม · <version>" (or an element the app marks data-penum-upd), which opens a box showing
      the version this window runs and the newest one, with อัปเดตเลย when they differ.
    - When an older page is found a notice appears at the bottom of the screen and a red dot on เมนู.
-   อัปเดตเลย saves the work (PENUM_SITE.save), fetches the new page past the browser cache, then reloads. */
+   อัปเดตเลย saves the work (PENUM_SITE.save), fetches the new page past the browser cache, then reloads.
+   - Inside PENUM for Windows the box also shows the app's own version, with a button that looks for a new app. */
 (()=>{const S=window.PENUM_SITE;if(!S||window.penumUpd)return;
 const EN=()=>/^en/i.test(document.documentElement.lang||'');
 const T={title:['อัปเดตโปรแกรม','Update the program'],menu:['อัปเดตโปรแกรม','Update program'],cur:['รุ่นที่เครื่องนี้ใช้อยู่','This window runs'],
@@ -13,7 +14,7 @@ const T={title:['อัปเดตโปรแกรม','Update the program'],
   ok:['✓ เป็นรุ่นล่าสุดแล้ว','✓ You have the newest version'],newer:['มีรุ่นใหม่ กด “อัปเดตเลย” งานที่ทำอยู่จะบันทึกไว้ในเครื่องก่อน','A newer version is out. Press “Update now”; your work is saved on this device first.'],
   go:['อัปเดตเลย','Update now'],again:['ตรวจอีกครั้ง','Check again'],close:['ปิด','Close'],later:['ไว้ทีหลัง','Later'],
   bar:['มีโปรแกรมรุ่นใหม่','A newer version is available'],barUse:['เครื่องนี้ยังใช้','this window runs'],loading:['กำลังโหลดรุ่นใหม่…','Loading the new version…'],
-  fix:['ปรับปรุงย่อย','minor update']};
+  fix:['ปรับปรุงย่อย','minor update'],app:['แอป PENUM บน Windows','PENUM for Windows'],appchk:['ตรวจหาแอปรุ่นใหม่','Look for a new app version']};
 const t=k=>T[k][EN()?1:0];
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const CSS=`.pu-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#E5484D;box-shadow:0 0 0 2px #fff;margin-left:6px;vertical-align:middle;flex:none}
@@ -35,6 +36,8 @@ const CSS=`.pu-dot{display:inline-block;width:9px;height:9px;border-radius:50%;b
 let st={state:'idle',hash:'',name:''},dlg=null,bar=null,lastAt=0,hidBar='';
 try{hidBar=sessionStorage.getItem('penum.upd.later.'+S.app)||''}catch(e){}
 const newer=()=>st.state==='done'&&st.hash&&st.hash!==S.hash;
+// inside PENUM for Windows (shared/native.js): the app's own version, and its own update check (the app asks and installs)
+const shell=()=>window.__penumShell&&window.__penumShell.kind==='windows'?window.__penumShell:null;
 const newName=()=>st.name&&st.name!==S.name?st.name:(st.name||'')+' ('+t('fix')+')';
 
 async function check(){st={...st,state:'checking'};paint();lastAt=Date.now();
@@ -69,7 +72,7 @@ function paint(){
 
 function open(){if(!dlg){dlg=document.createElement('dialog');dlg.className='pu-dlg';dlg.setAttribute('data-noxl','');document.body.appendChild(dlg)}
   dlg.innerHTML=`<div class="pu-hd"><b>${t('title')}</b><small>${esc(S.title||'')}</small></div>
-  <div class="pu-bd"><span>${t('cur')}</span><b>${esc(S.name)}</b><span>${t('last')}</span><b class="pu-l"></b><div class="pu-st"></div></div>
+  <div class="pu-bd"><span>${t('cur')}</span><b>${esc(S.name)}</b><span>${t('last')}</span><b class="pu-l"></b><div class="pu-st"></div>${shell()?`<span>${t('app')}</span><b>${esc(shell().version)} <button type="button" class="pu-b" data-pu="app" style="margin-left:6px">${t('appchk')}</button></b>`:''}</div>
   <div class="pu-ft"><button type="button" class="pu-b pu-pri" data-pu="go" hidden>${t('go')}</button><button type="button" class="pu-b" data-pu="again">${t('again')}</button><button type="button" class="pu-b" data-pu="close" style="margin-left:auto">${t('close')}</button></div>`;
   if(!dlg.open){try{dlg.showModal()}catch(e){dlg.setAttribute('open','')}}
   paint();check()}
@@ -77,6 +80,7 @@ function open(){if(!dlg){dlg=document.createElement('dialog');dlg.className='pu-
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-pu],[data-penum-upd=own]');if(!b)return;
   const k=b.dataset.pu;
   if(!k){const d=b.closest('details');if(d)d.open=false;open();return}
+  if(k==='app'){const sh=shell();if(sh&&sh.checkUpdate)sh.checkUpdate().catch(()=>{});return}
   if(k==='go')go();else if(k==='again')check();else if(k==='close'){dlg.close?dlg.close():dlg.removeAttribute('open')}
   else if(k==='later'){hidBar=st.hash;try{sessionStorage.setItem('penum.upd.later.'+S.app,st.hash)}catch(x){}paint()}});
 
