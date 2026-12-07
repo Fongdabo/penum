@@ -14660,7 +14660,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=1216,V1_NAME='V1.1206';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=1217,V1_NAME='V1.1207';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -77269,6 +77269,58 @@ function scmRead1206(){const s=$('#scm1206');if(!s)return undefined;return s.val
 function scmPut1206(id){if(id===undefined)return;if(id==null||!(P.mats||[]).some(m=>m.id===id))delete P.scm1206;else P.scm1206=id}
 XC.push(()=>{if(P.scm1206!=null&&!scmMat1206())delete P.scm1206});
 Object.assign(STR,{scm_l1206:['วัสดุที่รอยตัดดิน (Section cut material)','Section cut material'],scm_def1206:['ดิน (ค่าเริ่มต้น)','Earth (default)']});
+/* ===== 1207 Property Line › Create by entering distances and bearings (V1.1207; Revit: Property Line asks "Create by sketching" or "Create by
+   entering distances and bearings": a table of Distance and Bearing rows with Insert, Delete and Add Line to Close, then the line is placed by a click).
+   The Property Line tool's ribbon has Distances and Bearings…; the table takes distances in mm and bearings written either way of Site Settings ›
+   Property Data (N 45°30'00" E, N45.5E, 45°30', 45.5 = clockwise from north); the closing error shows as rows change.  OK picks the start point
+   in the plan; one click makes the property line (a closed outline, as property lines are here: a gap left open is closed by a last straight line).
+   Bearings are from True North (Manage › Location), as V1.1205 writes them.  The rows stay for the session. ===== */
+const PLDB_MAX1207=60;
+/* a bearing text to degrees clockwise from north, or null */
+function pldbAng1207(s){s=String(s||'').trim().replace(/[º˚]/g,'°').replace(/[’′]/g,"'").replace(/[”″]/g,'"').replace(/''/g,'"');if(!s)return null;
+  let m=s.match(/^(-?\d+(?:\.\d+)?)\s*(?:°|d|\s)\s*(?:(\d+(?:\.\d+)?)\s*(?:'|m|\s)\s*(?:(\d+(?:\.\d+)?)\s*(?:"|s)?)?)?$/i);
+  if(m){const v=+m[1]+(m[2]?+m[2]/60:0)+(m[3]?+m[3]/3600:0);return isFinite(v)?v:null}m=s.match(/^-?\d+(?:\.\d+)?$/);return m?+s:null}
+function pldbAz1207(s){s=String(s||'').trim().toUpperCase();if(!s)return null;const m=s.match(/^([NS])\s*(.*?)\s*([EW])$/);
+  if(m){const a=pldbAng1207(m[2]);if(a==null||a<0||a>90)return null;const az=m[1]==='N'?(m[3]==='E'?a:360-a):(m[3]==='E'?180-a:180+a);return((az%360)+360)%360}
+  const a=pldbAng1207(s);if(a==null)return null;return((a%360)+360)%360}
+/* a plan direction for an azimuth (the inverse of spdAz1205) */
+function pldbVec1207(az){const a=trueNorth()*Math.PI/180,c=Math.cos(a),s=Math.sin(a),r=az*Math.PI/180,dE=Math.sin(r),dN=Math.cos(r);return[dE*c+dN*s,dE*s-dN*c]}
+/* rows to points from 0,0: {pts, gap, bad: index of the first bad row or -1} */
+function pldbPts1207(rows){const pts=[[0,0]];let x=0,y=0,bad=-1;for(let i=0;i<rows.length;i++){const r=rows[i],d=+r.d,az=pldbAz1207(r.b);if(!(d>0)||az==null){if(String(r.d||'')+String(r.b||'')!==''&&bad<0)bad=i;continue}
+    const u=pldbVec1207(az);x+=u[0]*d;y+=u[1]*d;pts.push([x,y])}const gap=Math.hypot(x,y);return{pts,gap,bad}}
+function pldbShape1207(rows){const R=pldbPts1207(rows);let p=R.pts.slice();if(p.length>1&&Math.hypot(p[p.length-1][0],p[p.length-1][1])<1)p.pop();return p}
+function pldbRow1207(r){return`<tr data-pldbr="1"><td><input type="number" data-pldb="d" value="${esc(r.d==null?'':String(r.d))}" min="0" step="100" style="width:100%"></td><td><input type="text" data-pldb="b" value="${esc(r.b==null?'':String(r.b))}" placeholder="N 45°00'00&quot; E" style="width:100%"></td><td><button class="btn" data-pldbdel="1" title="${t('pldb_del1207')}">×</button></td></tr>`}
+function pldbRead1207(){const T=$('#pldbT1207');if(!T)return[];return[...T.querySelectorAll('tr[data-pldbr]')].map(tr=>({d:tr.querySelector('[data-pldb="d"]').value.trim(),b:tr.querySelector('[data-pldb="b"]').value.trim()})).slice(0,PLDB_MAX1207)}
+function pldbGap1207(){const el=$('#pldbGap1207');if(!el)return;const R=pldbPts1207(pldbRead1207());el.textContent=R.bad>=0?t('pldb_bad1207',R.bad+1):t('pldb_gap1207',fmtLen(R.gap)+' '+unitName())}
+function dlgPldb1207(){const L=(ui.pldb1207&&ui.pldb1207.length?ui.pldb1207:[{d:'',b:''},{d:'',b:''},{d:'',b:''}]);
+  openDlg(t('a_pldb1207'),`<table id="pldbT1207" style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>${t('pldb_d1207')} (${t('u_mm')})</th><th>${t('pldb_b1207')}</th><th></th></tr></thead><tbody>${L.map(pldbRow1207).join('')}</tbody></table>
+    <div class="pa"><button class="btn" data-pldbadd="1">${t('pldb_add1207')}</button><button class="btn" data-pldbclose="1">${t('pldb_close1207')}</button></div><p class="note" id="pldbGap1207"></p><p class="note">${t('pldb_help1207')}</p>`,
+    `<button class="btn" data-close="1">${t('cancel')}</button><button class="btn primary" data-pldbok="1">${t('ok')}</button>`,
+    {click(ev){const T=$('#pldbT1207');if(!T)return;const tb=T.querySelector('tbody');
+      if(ev.target.closest('[data-pldbadd]')){if(tb.querySelectorAll('tr').length<PLDB_MAX1207)tb.insertAdjacentHTML('beforeend',pldbRow1207({d:'',b:''}));pldbGap1207();return}
+      const d=ev.target.closest('[data-pldbdel]');if(d){const tr=d.closest('tr');if(tr)tr.remove();pldbGap1207();return}
+      if(ev.target.closest('[data-pldbclose]')){const rows=pldbRead1207().filter(r=>r.d!==''||r.b!==''),R=pldbPts1207(rows),q=R.pts[R.pts.length-1];if(R.bad>=0||R.gap<1||R.pts.length<3){pldbGap1207();return}
+        const az=spdAz1205(-q[0],-q[1]);tb.innerHTML=rows.map(pldbRow1207).join('')+pldbRow1207({d:String(Math.round(R.gap*10)/10),b:spdFmt1205(az,{ad:'ns',u:'dms'})});pldbGap1207();return}
+      if(ev.target.closest('[data-pldbok]')){const rows=pldbRead1207().filter(r=>r.d!==''||r.b!==''),R=pldbPts1207(rows);if(R.bad>=0){pldbGap1207();return}
+        const p=pldbShape1207(rows);if(p.length<3||Math.abs(area2(p))<1e4){toast(t('pldb_few1207'));return}ui.pldb1207=rows;closeDlg();ui.pldbP1207=p;setTool('pldb1207')}},
+     input(){pldbGap1207()},change(){pldbGap1207()}});pldbGap1207()}
+/* make the property line with its first point at x,y */
+function pldbPlace1207(x,y,rel){const p=(rel||ui.pldbP1207||[]).map(q=>[Math.round(x+q[0]),Math.round(y+q[1])]);if(p.length<3)return 0;let id=0;
+  edit(()=>{id=P.seq++;P.els.push({id,cat:'propline',level:sortedLevels(P)[0].id,pts:p})});return IDX.get(id)?id:0}
+XT.pldb1207={ok:v=>v.kind==='plan'&&!v.draft&&!v.rcp,on(){if(!ui.pldbP1207){toast(t('pldb_few1207'));return false}ui.sel.clear();ui.hov=null},off(){ui.pldbP1207=null},
+  hint(){return t('h_pldb1207')},hov:()=>null,
+  click(pn,v,p,w,pt){const q=pt||w;if(!q)return;const id=pldbPlace1207(q.x,q.y);setTool('modify');if(id){ui.sel=new Set([id]);toast(t('sk_made_propline'))}refresh()},
+  draw(pn,ctx,v,nav,g){const R=ui.pldbP1207;if(!R||pn.i!==ui.ap||ui.curPane!==pn.i||!ui.cur)return;const c=ui.snap?{x:ui.snap.x,y:ui.snap.y}:{x:(ui.cur.x-nav.ox)/nav.s,y:(ui.cur.y-nav.oy)/nav.s};
+    ctx.save();ctx.strokeStyle='#c0392b';ctx.lineWidth=1.5;ctx.setLineDash([8,3,2,3]);ctx.beginPath();R.forEach((q,i)=>{const X=g.X(c.x+q[0]),Y=g.Y(c.y+q[1]);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.closePath();ctx.stroke();ctx.restore()}};
+XA.pldb1207=()=>dlgPldb1207();
+BTN['@pldb1207']=['sched',''];
+XR.push(tl=>tl==='propline'?[{t:'p_pldb1207',b:['@pldb1207']}]:null);
+Object.assign(STR,{a_pldb1207:['ป้อนระยะและมุมทิศ… (Distances and Bearings)','Distances and Bearings…'],p_pldb1207:['สร้างจากตาราง','Create by Table'],
+  pldb_d1207:['ระยะ (Distance)','Distance'],pldb_b1207:['มุมทิศ (Bearing)','Bearing'],pldb_add1207:['เพิ่มแถว (Insert)','Insert'],pldb_del1207:['ลบแถว (Delete)','Delete'],
+  pldb_close1207:['เพิ่มเส้นปิดรูป (Add Line to Close)','Add Line to Close'],pldb_gap1207:['ระยะห่างจากจุดเริ่ม (ยังไม่ปิด): {0}','Closing error: {0}'],pldb_bad1207:['แถวที่ {0} อ่านระยะหรือมุมทิศไม่ได้','Row {0}: the distance or bearing cannot be read'],
+  pldb_help1207:['มุมทิศเขียนได้ทั้ง N 45°30\'00" E, N45.5E หรือมุมตามเข็มจากทิศเหนือ เช่น 45°30\' หรือ 45.5 วัดจากทิศเหนือจริง กด ตกลง แล้วคลิกจุดเริ่มในแปลน ถ้ายังไม่ปิดรูป จะต่อเส้นตรงกลับจุดเริ่มให้',
+    'Bearings as N 45°30\'00" E, N45.5E, or clockwise from north as 45°30\' or 45.5, from True North. OK, then click the start point in the plan; an outline left open is closed by a straight line back to the start.'],
+  pldb_few1207:['ต้องมีอย่างน้อย 2 แถวที่ให้รูปปิดมีพื้นที่','At least two rows that make an outline with an area are needed'],h_pldb1207:['คลิกจุดเริ่มของแนวเขตที่ดิน','Click the start point of the property line']});
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -80736,6 +80788,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.1204 · ตั้งค่าผังบริเวณ (Site Settings) มีตาราง เส้นชั้นความสูงเพิ่มเติม (Additional Contours) แบบ Revit: เริ่ม สิ้นสุด ทุก ๆ ช่วงค่าเดียวหรือหลายค่า และเป็นเส้นหลักหรือเส้นรอง เพิ่มเส้นชั้นความสูงที่ระดับที่ต้องการนอกเหนือจากระยะห่างปกติ แสดงทั้งในผังบริเวณและ 3 มิติ
 - V1.1205 · ตั้งค่าผังบริเวณ (Site Settings) มีกลุ่ม ข้อมูลเส้นเขตที่ดิน (Property Data) แบบ Revit: เลือกการแสดงมุมเป็นองศาจากทิศเหนือ/ใต้ (N 45°00'00" E) หรือมุมทิศ 0–360° และหน่วยเป็นองศา ลิปดา ฟิลิปดา หรือองศาทศนิยม เส้นเขตที่ดินแสดงระยะและมุมทิศของแต่ละช่วงในแผงคุณสมบัติ วัดจากทิศเหนือจริง
 - V1.1206 · ตั้งค่าผังบริเวณ (Site Settings) › รูปตัด มี วัสดุที่รอยตัดดิน (Section cut material) แบบ Revit: เลือกวัสดุของโครงการ แล้วรอยตัดของผิวดินในรูปตัด รูปด้าน และกล่องตัด 3 มิติ ใช้สีของวัสดุนั้นแทนสีดินเดิม (พื้นดินที่มีชั้นวัสดุของตัวเองยังใช้สีชั้นของมัน)
+- V1.1207 · แนวเขตที่ดิน (Property Line) สร้างจากตาราง ระยะและมุมทิศ (Create by entering distances and bearings) แบบ Revit: ป้อนระยะและมุมทิศทีละแถว เพิ่ม/ลบแถว เพิ่มเส้นปิดรูป (Add Line to Close) เห็นระยะที่ยังไม่ปิด แล้วคลิกจุดเริ่มในแปลน
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -82143,6 +82196,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.1204 · Site Settings › Additional Contours, as in Revit: rows of Start, Stop, Increment, Range Type (Single Value / Multiple Values) and Subcategory (Primary / Secondary) add contours at chosen elevations on top of the regular interval, in site plans and 3D
 - V1.1205 · Site Settings › Property Data, as in Revit: Angle Display (Degrees from N/S or Bearing) and Units (Degrees minutes seconds or Decimal degrees); property lines list each segment's distance and bearing, from True North, in Properties
 - V1.1206 · Site Settings › Section Graphics › Section cut material, as in Revit: the cut of the ground in sections, elevations and 3D section boxes takes a chosen project material's colour instead of the earth tone (toposolid types with their own layers keep their layer colours)
+- V1.1207 · Property Line › Create by entering distances and bearings, as in Revit: a table of Distance and Bearing rows with Insert, Delete and Add Line to Close and the closing error; OK, then click the start point in the plan
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -89065,6 +89119,10 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.1207 test API: property line by distances and bearings */
+window.PenumBIM.r1207={az:s=>pldbAz1207(s),pts:rows=>pldbPts1207(rows),place:(x,y,rows)=>{const id=pldbPlace1207(x,y,pldbShape1207(rows));refresh();return id},
+  el:id=>{const e=IDX.get(id);return e?JSON.parse(JSON.stringify(e.pts)):null},tool:()=>ui.tool,rel:()=>ui.pldbP1207?ui.pldbP1207.map(q=>q.map(Math.round)):null,
+  click:(x,y)=>{const v=activeView();XT.pldb1207.click(PANES[ui.ap],v,null,{x,y},null)},count:()=>P.els.filter(e=>e.cat==='propline').length};
 /* V1.1206 test API: section cut material */
 window.PenumBIM.r1206={mats:()=>(P.mats||[]).map(m=>({id:m.id,name:m.name,color:m.color})),get:()=>P.scm1206==null?null:P.scm1206,set:id=>{edit(()=>{if(id==null)delete P.scm1206;else P.scm1206=id});refresh()},
   capE:vid=>{const v=viewById(vid);const o=modelOpts(v,navOf(v),100,100,1,C,true);return o.capE.map(x=>Math.round(x*1000)/1000)},bg:()=>css2rgb(C.paper),
