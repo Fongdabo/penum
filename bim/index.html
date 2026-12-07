@@ -14383,11 +14383,11 @@ XC.push(()=>{const ok=new Set(P.els.filter(e=>e.cat==='link').map(e=>e.id));for(
    cuts and is seen in plans, sections, elevations and 3D as a linked IFC model does; without colours it is coloured by height.  Revit: Insert > Point Cloud (.rcp) */
 const PC_MAX=400000,PC_READ=4e6;
 /* the text of a scan → {pts: [x, y, z …] as written, col: [r, g, b …] or null, n, bad} */
-function pcParse(text){const pts=[],col=[],L=String(text).split(/\r?\n/);let bad=0,hasCol=null,n=0;
+function pcParse(text){const pts=[],col=[],L=String(text).split(/\r?\n/);let bad=0,hasCol=null,n=0,it=null;
   for(let i=0;i<L.length&&n<PC_READ;i++){const s=L[i].trim();if(!s||s[0]==='#'||s.startsWith('//'))continue;const w=s.split(/[\s,;]+/);if(w.length<3){if(!(i<3&&/^\d+$/.test(s)))bad++;continue}          // a .pts begins with the number of points
-    const x=+w[0],y=+w[1],z=+w[2];if(!isFinite(x)||!isFinite(y)||!isFinite(z)){bad++;continue}pts.push(x,y,z);n++;
+    const x=+w[0],y=+w[1],z=+w[2];if(!isFinite(x)||!isFinite(y)||!isFinite(z)){bad++;continue}pts.push(x,y,z);n++;if(w.length===4||w.length===7){if(!it)it=new Array(n-1).fill(null);it.push(+w[3])}else if(it)it.push(null);
     const rgb=w.length>=6?w.slice(w.length-3).map(Number):null,ok=rgb&&rgb.every(v=>isFinite(v)&&v>=0&&v<=255);if(hasCol===null)hasCol=!!ok&&rgb.every(Number.isInteger);if(hasCol)col.push(ok?rgb[0]|0:128,ok?rgb[1]|0:128,ok?rgb[2]|0:128)}
-  return{pts,col:hasCol?col:null,n,bad,cut:n>=PC_READ}}
+  return{pts,col:hasCol?col:null,it,n,bad,cut:n>=PC_READ}}
 /* the blob of a scan read with pcParse: k millimetres to a unit of the file, at most max points (every so many kept) */
 function pcBlob(R,k,max,name){const st=Math.max(1,Math.ceil(R.n/max)),q=[],c=R.col?[]:null;let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
   for(let i=0;i<R.n;i+=st){const x=R.pts[i*3]*k,y=R.pts[i*3+1]*k,z=R.pts[i*3+2]*k;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z}
@@ -14407,7 +14407,7 @@ function pcFile(f){if(!f)return;if(!/\.(xyz|pts|txt|csv)$/i.test(f.name)){toast(
 function pcOpen(text,name){const R=pcParse(text);$('#toast').hidden=true;if(!R.n){toast(t('pc_err_none'),8000);return}dlgPcIn(R,name)}
 function dlgPcIn(R,name){let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,z0=Infinity,z1=-Infinity;for(let i=0;i<R.pts.length;i+=3){const x=R.pts[i],y=R.pts[i+1],z=R.pts[i+2];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z}
   const span=Math.max(x1-x0,y1-y0,z1-z0),guess=span>2000?'mm':'m',PK={m:1000,cm:10,mm:1,ft:304.8},svn=u=>shcNear((x0+x1)/2*(PK[u]||1000),(y0+y1)/2*(PK[u]||1000)),far=Math.max(Math.abs((x0+x1)/2),Math.abs((y0+y1)/2))*(guess==='m'?1000:1)>2e6,ex=v=>(Math.round(v*1000)/1000).toLocaleString('en-US');
-  const body=`<div class="fr"><label>${t('dxf_file')}</label><b>${esc(name)}</b></div><div class="fr"><label>${t('dxf_content')}</label><span>${t('pc_count',R.n.toLocaleString('en-US'))}${R.col?' · '+t('pc_rgb'):''}${R.bad?' · '+t('pc_bad',R.bad):''}${R.cut?' · '+t('pc_cut'):''}</span></div>
+  const body=`<div class="fr"><label>${t('dxf_file')}</label><b>${esc(name)}</b></div><div class="fr"><label>${t('dxf_content')}</label><span>${t('pc_count',R.n.toLocaleString('en-US'))}${R.col?' · '+t('pc_rgb'):''}${R.it?' · '+t('pc_it1178'):''}${R.bad?' · '+t('pc_bad',R.bad):''}${R.cut?' · '+t('pc_cut'):''}</span></div>
     <div class="fr"><label>${t('pc_extent')}</label><span>${ex(x1-x0)} × ${ex(y1-y0)} × ${ex(z1-z0)}</span></div>
     <div class="fr"><label for="pcU">${t('pc_unit')}</label><select id="pcU">${[['m','pu_m'],['cm','u_cm'],['mm','u_mm'],['ft','pc_ft']].map(([k,l])=>`<option value="${k}"${k===guess?' selected':''}>${t(l)}</option>`).join('')}</select></div>
     <div class="fr"><label for="pcMax">${t('pc_max')}</label><select id="pcMax">${[25000,50000,100000,200000,PC_MAX].map(v=>`<option value="${v}"${v===100000?' selected':''}>${v.toLocaleString('en-US')}</option>`).join('')}</select></div>
@@ -14660,7 +14660,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=1187,V1_NAME='V1.1177';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=1188,V1_NAME='V1.1178';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -76406,30 +76406,30 @@ function plyParse1176(buf){const u8=new Uint8Array(buf);let he=-1;const tag='end
   const vi=els.findIndex(e=>e.name==='vertex');if(vi<0)return{err:'ply'};const V=els[vi],P_=V.props,ix=n=>P_.findIndex(p=>p.name===n);
   const X=ix('x'),Y=ix('y'),Z=ix('z');if(X<0||Y<0||Z<0)return{err:'ply'};const cr=[['red','r','diffuse_red'],['green','g','diffuse_green'],['blue','b','diffuse_blue']].map(a=>{for(const n of a){const i=ix(n);if(i>=0)return i}return-1});
   const hasCol=cr.every(i=>i>=0),cs=i=>{const t=P_[i].t;return t==='float'||t==='float32'||t==='double'||t==='float64'?255:(t==='ushort'||t==='uint16')?1/257:1};
-  const pts=[],col=hasCol?[]:null;let n=0,bad=0;const N=Math.min(V.n,PC_READ);
+  const pts=[],col=hasCol?[]:null;let n=0,bad=0;const N=Math.min(V.n,PC_READ);const II=['intensity','scalar_intensity','Intensity'].map(ix).find(i=>i>=0),it=II!=null?[]:null;
   if(fmt==='ascii'){const L=new TextDecoder().decode(u8.slice(he)).split(/\r?\n/);let li=0;
     for(let k=0;k<vi;k++)li+=els[k].n;          /* elements written before the vertices take one line each */
-    for(let k=0;k<N&&li<L.length;k++,li++){const w=L[li].trim().split(/\s+/).map(Number);const x=w[X],y=w[Y],z=w[Z];if(!isFinite(x)||!isFinite(y)||!isFinite(z)){bad++;continue}pts.push(x,y,z);n++;
+    for(let k=0;k<N&&li<L.length;k++,li++){const w=L[li].trim().split(/\s+/).map(Number);const x=w[X],y=w[Y],z=w[Z];if(!isFinite(x)||!isFinite(y)||!isFinite(z)){bad++;continue}pts.push(x,y,z);n++;if(it)it.push(+w[II]||0);
       if(col)for(let c=0;c<3;c++){const v=w[cr[c]]*cs(cr[c]);col.push(isFinite(v)?Math.max(0,Math.min(255,Math.round(v))):128)}}
-    return{pts,col,n,bad,cut:V.n>PC_READ}}
+    return{pts,col,it,n,bad,cut:V.n>PC_READ}}
   const le=fmt==='binary_little_endian';if(!le&&fmt!=='binary_big_endian')return{err:'ply'};const dv=new DataView(buf);let o=he;
   const size=e=>e.props.some(p=>p.list)?-1:e.props.reduce((s,p)=>s+((PLY_T1176[p.t]||[0,0])[1]),0);
   for(let k=0;k<vi;k++){const s=size(els[k]);if(s<0)return{err:'plylist'};o+=s*els[k].n}
   const offs=[];let a=0;for(const p of P_){const T=PLY_T1176[p.t];if(!T||p.list)return{err:'ply'};offs.push([a,T[0]]);a+=T[1]}const rd=i=>dv[offs[i][1]](o+offs[i][0],le);
-  for(let k=0;k<N;k++,o+=a){if(o+a>buf.byteLength)break;const x=rd(X),y=rd(Y),z=rd(Z);if(!isFinite(x)||!isFinite(y)||!isFinite(z)){bad++;continue}pts.push(x,y,z);n++;
+  for(let k=0;k<N;k++,o+=a){if(o+a>buf.byteLength)break;const x=rd(X),y=rd(Y),z=rd(Z);if(!isFinite(x)||!isFinite(y)||!isFinite(z)){bad++;continue}pts.push(x,y,z);n++;if(it)it.push(+rd(II)||0);
     if(col)for(let c=0;c<3;c++)col.push(Math.max(0,Math.min(255,Math.round(rd(cr[c])*cs(cr[c])))))}
-  return{pts,col,n,bad,cut:V.n>PC_READ}}
+  return{pts,col,it,n,bad,cut:V.n>PC_READ}}
 /* a LAS file (ArrayBuffer) → {pts, col, n, bad, cut}, or {err} */
 const LAS_RGB1176={2:20,3:28,5:28,7:30,8:30,10:30};
 function lasParse1176(buf){if(buf.byteLength<227)return{err:'las'};const dv=new DataView(buf),sig=String.fromCharCode(...new Uint8Array(buf,0,4));if(sig!=='LASF')return{err:'las'};
   const minor=dv.getUint8(25),off=dv.getUint32(96,true),pf=dv.getUint8(104)&0x3f,rl=dv.getUint16(105,true);let N=dv.getUint32(107,true);
   if(dv.getUint8(104)&0xc0)return{err:'laz'};if(!N&&minor>=4&&buf.byteLength>=255){const big=Number(dv.getBigUint64(247,true));if(big)N=big}
   if(pf>10||rl<20)return{err:'las'};const sx=dv.getFloat64(131,true),sy=dv.getFloat64(139,true),sz=dv.getFloat64(147,true),ox=dv.getFloat64(155,true),oy=dv.getFloat64(163,true),oz=dv.getFloat64(171,true);
-  const co=LAS_RGB1176[pf],pts=[],col=co!=null&&rl>=co+6?[]:null;let n=0,bad=0,mx=0;const M=Math.min(N,PC_READ),raw=col?[]:null;
+  const co=LAS_RGB1176[pf],pts=[],col=co!=null&&rl>=co+6?[]:null;let n=0,bad=0,mx=0;const M=Math.min(N,PC_READ),raw=col?[]:null,it=[];
   for(let k=0;k<M;k++){const p=off+k*rl;if(p+rl>buf.byteLength)break;const x=dv.getInt32(p,true)*sx+ox,y=dv.getInt32(p+4,true)*sy+oy,z=dv.getInt32(p+8,true)*sz+oz;
-    if(!isFinite(x)||!isFinite(y)||!isFinite(z)){bad++;continue}pts.push(x,y,z);n++;if(raw){for(let c=0;c<3;c++){const v=dv.getUint16(p+co+2*c,true);raw.push(v);if(v>mx)mx=v}}}
+    if(!isFinite(x)||!isFinite(y)||!isFinite(z)){bad++;continue}pts.push(x,y,z);n++;it.push(dv.getUint16(p+12,true));if(raw){for(let c=0;c<3;c++){const v=dv.getUint16(p+co+2*c,true);raw.push(v);if(v>mx)mx=v}}}
   if(raw){const s=mx>255?1/257:1;for(const v of raw)col.push(Math.round(v*s))}          /* 16-bit colours as the format says, 8-bit ones as many writers store them */
-  return{pts,col:raw&&mx>0?col:null,n,bad,cut:N>PC_READ}}
+  return{pts,col:raw&&mx>0?col:null,it:it.some(v=>v>0)?it:null,n,bad,cut:N>PC_READ}}
 {const f0=pcFile;pcFile=f=>{if(!f||!/\.(ply|las|laz)$/i.test(f.name))return f0(f);if(/\.laz$/i.test(f.name)){toast(t('pc_err_laz1176'),8000);return}if(f.size>200e6){toast(t('pc_err_big'),8000);return}
   toast(t('ifc_reading',f.name),60000);const r=new FileReader();r.onload=()=>setTimeout(()=>pcOpenBin1176(r.result,f.name),30);r.onerror=()=>toast(t('pc_err_none'));r.readAsArrayBuffer(f)}}
 function pcOpenBin1176(buf,name){let R;try{R=/\.ply$/i.test(name)?plyParse1176(buf):lasParse1176(buf)}catch(x){R={err:'bad'}}$('#toast').hidden=true;
@@ -76451,10 +76451,23 @@ function pcView1177(e,B){if(!B||!B.pc||!e||(e.pcm1177!=='s'&&e.pcm1177!=='e'))re
   for(const q of R.M){const o=m.p.length/3;for(const v of q.p)m.p.push(v);for(const j of q.i)m.i.push(j+o)}return{M:[m]}}}
 const pcmOk1177=v=>v==='s'||v==='e',pccOk1177=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
 XP.push((c,els)=>{if(c!=='link'||!els.length||!els.every(e=>{const B=CADB.get(e.key);return B&&B.pc}))return'';const m0=els[0].pcm1177||'',same=els.every(e=>(e.pcm1177||'')===m0),col=els[0].pcc1177||PCC1177;
-  return PR.grp('g_pc1177')+PR.sel('pcm1177','pcm1177',same?(m0||'n'):'',[['n',t('pcm1177_n')],['s',t('pcm1177_s')],['e',t('pcm1177_e')]])+
+  return PR.grp('g_pc1177')+PR.sel('pcm1177','pcm1177',same?(m0||'n'):'',[['n',t('pcm1177_n')],['s',t('pcm1177_s')],['e',t('pcm1177_e')],...(els.every(e=>{const B=CADB.get(e.key);return B&&Array.isArray(B.it)})?[['i',t('pcm1178_i')]]:[])])+
     (same&&m0==='s'?`<div class="pr"><label for="p_pcc1177">${t('pcc1177')}</label><div><input type="color" id="p_pcc1177" data-p="pcc1177" value="${esc(col)}"></div></div>`:'')});
 XF.unshift((c,o,key,raw)=>{if(c!=='link')return false;if(key==='pcm1177'){if(pcmOk1177(raw))o.pcm1177=raw;else delete o.pcm1177;return true}
   if(key==='pcc1177'){if(pccOk1177(raw))o.pcc1177=String(raw).toLowerCase();return true}return false});
+/* ===== 1178 Point cloud intensity (Revit: Visibility/Graphics › Point Clouds › Color Mode › Intensity) =====
+   The scans keep the intensity of every point when the file has one: the 4th column of a .pts (x y z i, or x y z i r g b), the intensity property
+   of a .ply, and the intensity of every .las point.  The kept points carry it as 0–255 (the file's lowest to highest), and Color Mode offers Intensity,
+   which shows the points in grey from dark (weak return) to white (strong), as Revit does.  The import dialog says when a file has intensity.
+   Saved: B.it (with the scan, one value per kept point), e.pcm1177 = 'i'. */
+Object.assign(STR,{pcm1178_i:['ความเข้มสัญญาณ (Intensity)','Intensity'],pc_it1178:['มีค่าความเข้ม','with intensity']});
+{const f0=pcBlob;pcBlob=function(R,k,max,name){const B=f0.apply(this,arguments);if(!B||!R||!Array.isArray(R.it)||R.it.length!==R.n)return B;const st=Math.max(1,Math.ceil(R.n/max)),v=[];let lo=Infinity,hi=-Infinity;
+  for(let i=0;i<R.n;i+=st){const x=R.it[i];v.push(x);if(x!=null&&isFinite(x)){if(x<lo)lo=x;if(x>hi)hi=x}}if(!(hi>=lo)||v.length*3!==B.q.length)return B;
+  const s=hi>lo?255/(hi-lo):0;B.it=v.map(x=>x!=null&&isFinite(x)?Math.round((x-lo)*s):0);return B}}
+const PCI1178=new WeakMap();
+{const f0=pcView1177;pcView1177=function(e,B){if(!e||e.pcm1177!=='i'||!B||!B.pc)return f0.apply(this,arguments);if(!Array.isArray(B.it)||B.it.length*3!==B.q.length)return B;
+  let V=PCI1178.get(B);if(!V){V=Object.assign({},B);const c=new Array(B.q.length);for(let i=0;i<B.it.length;i++){const g=B.it[i];c[i*3]=c[i*3+1]=c[i*3+2]=g}V.c=c;PCI1178.set(B,V)}return V}}
+XF.unshift((c,o,key,raw)=>{if(c!=='link'||key!=='pcm1177'||raw!=='i')return false;o.pcm1177='i';return true});
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -79893,6 +79906,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.1175 · พื้นที่ซ้ำซ้อน (Redundant Area) แบบ Revit: พื้นที่ (Area) ที่วางทีหลังในขอบเขตเดียวกันของแบบพื้นที่เดียวกันไม่มีพื้นที่ แผงคุณสมบัติ ป้าย และตารางแสดงว่า พื้นที่ซ้ำซ้อน และตารางห้อง/พื้นที่แสดง ไม่ปิดล้อม ในช่องพื้นที่ของห้องหรือพื้นที่ที่ไม่มีขอบเขตปิด
 - V1.1176 · ลิงก์ Point Cloud จากไฟล์ .ply (ตัวอักษรและไบนารี) และ .las (รุ่น 1.0–1.4 พร้อมสี RGB) ได้แล้วแบบ Revit นอกจาก .xyz .pts .txt .csv
 - V1.1177 · Point Cloud มี โหมดสี (Color Mode) ในแผงคุณสมบัติแบบ Revit: ไม่แทนที่ (สีของไฟล์) สีเดียว (Single Color) เลือกสีได้ หรือไล่สีตามระดับความสูง (Elevation)
+- V1.1178 · Point Cloud เก็บค่าความเข้มสัญญาณ (Intensity) จากไฟล์ .pts .ply และ .las และโหมดสีมี ความเข้มสัญญาณ (Intensity) แสดงจุดเป็นสีเทาจากมืดถึงขาวแบบ Revit
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -81271,6 +81285,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.1175 · Redundant Area, as in Revit: an area placed later in a region of its scheme that already has one has no area; Properties, area tags and schedules say Redundant Area; room and area schedules say Not Enclosed for one outside any closed boundary
 - V1.1176 · Insert › Point Cloud reads .ply (text and binary) and .las (1.0–1.4, with RGB) scans, as Revit does, besides .xyz, .pts, .txt and .csv
 - V1.1177 · A point cloud has Color Mode in Properties, as in Revit: No Override (the scan's colours), Single Color with a colour picker, or Elevation
+- V1.1178 · Point clouds keep the intensity of .pts, .ply and .las scans, and Color Mode offers Intensity (grey from dark to white), as in Revit
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -88193,6 +88208,9 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.1178 test API: point cloud intensity */
+window.PenumBIM.r1178={it:id=>{const e=IDX.get(id),B=e&&CADB.get(e.key);return B&&B.it?{n:B.it.length,min:Math.min(...B.it),max:Math.max(...B.it),first:B.it.slice(0,4)}:null},
+  txt:(s,name)=>{pcOpen(s,name)},pts:s=>{const R=pcParse(s);return{n:R.n,it:R.it}},cols:id=>{const e=IDX.get(id),B=e&&ifcOf(e);return B?pcMesh(B).M.map(m=>m.c):null}};
 /* V1.1177 test API: point cloud Color Mode */
 window.PenumBIM.r1177={cols:id=>{const e=IDX.get(id),B=e&&ifcOf(e);return B?pcMesh(B).M.map(m=>m.c):null},hasC:id=>{const e=IDX.get(id),B=e&&ifcOf(e);return B?!!B.c:null},
   el:id=>{const e=IDX.get(id);return e?{m:e.pcm1177||'',c:e.pcc1177||''}:null},sel:id=>{setTool('modify');ui.sel=new Set([id]);refresh()}};
