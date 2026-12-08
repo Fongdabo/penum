@@ -14663,7 +14663,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=1266,V1_NAME='V1.1256';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=1267,V1_NAME='V1.1257';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -78447,6 +78447,61 @@ Object.assign(STR,{a_lm1256:['ลิงก์โมเดล PENUM BIM (Link Mod
   lm_empty1256:['โครงการในไฟล์นี้ยังไม่มีชิ้นงานที่มีรูปทรง','The project in this file has no elements with a shape yet'],
   lm_note1256:['โมเดลของโครงการ “{0}” จะเป็นแบบอ้างอิง: แก้ไขจากที่นี่ไม่ได้ แสดงในมุมมอง 3 มิติ รูปด้าน รูปตัด และทุกแปลน ซ่อนบางประเภทได้ที่ จัดการแบบอ้างอิง · ถ้าโครงการนั้นแก้ไขแล้ว กด โหลดใหม่จากไฟล์','The model of the project “{0}” becomes a reference: it cannot be edited here, and it shows in 3D views, elevations, sections and every plan; classes can be switched off in Manage Links · when that project changes, use Reload From'],
   lm_done1256:['ลิงก์โมเดลของโครงการ “{0}” แล้ว: {1} ชิ้นงาน · ดูได้ในมุมมอง 3 มิติและทุกแปลน','Linked the model of “{0}”: {1} elements · it shows in 3D views and in every plan']});
+/* ===== 1257 Embodied Carbon (V1.1257; Revit 2026: Analyze › Total Carbon, the embodied carbon of the building's materials worked out from the model,
+   and a material's carbon factor).  Analyze › Embodied Carbon adds up the Material Takeoff (mtoParts, as its schedules: walls and slabs by layer, the rest by their
+   type's material, steel plates) as mass × a carbon factor in kgCO2e per kg, material by material or by category, with each one's share, the total
+   in tonnes and per m² of floor (the floors of the model).  The factors start from typical cradle-to-gate values (A1–A3, in the manner of the ICE
+   database) for the base of each material and can be typed in the dialog for the project: P.co2f1257 = {material key: kgCO2e/kg}, one step of Undo.
+   A Material Takeoff schedule gets the field Material: Embodied Carbon (kgCO2e), totalled as Material: Mass is.  CSV. ===== */
+const CO2_1257={conc:0.13,screed:0.15,brick:0.24,block:0.093,metal:1.55,sheet:2.76,wood:0.26,plank:0.26,plaster:0.13,gyp:0.39,ins:1.28,ftile:0.78,tile:0.48,stone:0.079,memb:0.45,paint:2.9,gloss:2.9,grass:0,alu:6.67,glass:1.44,galv:2.76,copper:2.71,pvc:3.1,hdpe:1.93,ppr:3.4,pp:3.4,steel:1.55,ss:6.15,stainless:6.15,ci:1.52,di:1.52,auto:0.15};
+const CO2V1257={by:'mat'};
+/* the base material of a takeoff key: '#id' is a material of the project, else the key is the base */
+function co2Base1257(P0,k,b){const s=String(k||'');if(CO2_1257[s]!=null)return s;
+  if(s.includes('|')){const q=s.split('|').map(x=>x.toLowerCase()).find(x=>CO2_1257[x]!=null);if(q)return q}          // a pipe or duct segment's material: pp633|copper, dc634|galv|0.6
+  if(b&&CO2_1257[b]!=null)return b;if(s[0]==='#'){const M=(P0.mats||[]).find(x=>x.id===+s.slice(1));return M&&M.base||'auto'}return b||'auto'}
+const co2Def1257=b=>CO2_1257[b]!=null?CO2_1257[b]:CO2_1257.auto;
+/* the factor of a material: the project's own, else the typical one of its base */
+function co2F1257(P0,k,b){const o=P0&&P0.co2f1257,v=o&&o[k];return v!=null&&isFinite(+v)&&+v>=0?+v:co2Def1257(co2Base1257(P0,k,b))}
+/* rows of the dialog: [{k, lab, cat (or ''), kg, f, co2 (kg), vol}] by material or by category */
+function co2Rows1257(by){const Q=QTY(),G=new Map();
+  for(const e of P.els)for(const x of mtoParts(P,e,Q,t)){if(x.p)continue;const kg=x.v/1e9*x.rho,f=co2F1257(P,x.k,x.b),key=by==='cat'?e.cat:x.k;let g=G.get(key);
+    if(!g)G.set(key,g={k:key,lab:by==='cat'?t('cat_'+e.cat):x.n,mat:by==='cat'?'':x.k,kg:0,co2:0,vol:0,f});g.kg+=kg;g.co2+=kg*f;g.vol+=x.v/1e9}
+  return[...G.values()].filter(r=>r.kg>0).sort((a,b)=>b.co2-a.co2||a.lab.localeCompare(b.lab))}
+const co2Area1257=()=>{const Q=QTY();let a=0;for(const e of P.els)if(e.cat==='floor'){const q=Q.get(e.id);if(q&&q.area>0)a+=q.area}return a/1e6};
+const co2Fmt1257=(x,d)=>(+x).toLocaleString('en-US',{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
+function co2Body1257(){const by=CO2V1257.by,L=co2Rows1257(by),tot=L.reduce((s,r)=>s+r.co2,0),kg=L.reduce((s,r)=>s+r.kg,0),A=co2Area1257();
+  if(!L.length)return`<p class="note" id="co2None1257">${t('co2_none1257')}</p>`;
+  const head=`<div class="pa" style="padding:0 0 8px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><label style="display:flex;gap:6px;align-items:center">${t('co2_by1257')} <select id="co2By1257"><option value="mat"${by==='mat'?' selected':''}>${t('co2_bymat1257')}</option><option value="cat"${by==='cat'?' selected':''}>${t('co2_bycat1257')}</option></select></label>
+    <span id="co2Tot1257"><b>${co2Fmt1257(tot/1000,1)}</b> ${t('co2_t1257')}${A>0?` · <b>${co2Fmt1257(tot/A)}</b> ${t('co2_m2_1257')}`:''}</span></div>`;
+  const rows=L.map(r=>`<tr data-co2k="${esc(r.k)}"><td>${esc(r.lab)}</td><td class="n">${co2Fmt1257(r.vol,2)}</td><td class="n">${co2Fmt1257(r.kg/1000,2)}</td><td class="n">${by==='mat'?`<input type="number" data-co2f1257="${esc(r.mat)}" value="${+r.f.toFixed(3)}" min="0" step="0.01" style="width:78px;text-align:right">`:'—'}</td><td class="n">${co2Fmt1257(r.co2)}</td><td class="n">${tot>0?co2Fmt1257(r.co2/tot*100,1):'0'}%</td><td style="min-width:90px"><div style="height:8px;border-radius:4px;background:var(--accent,#1f8a8a);width:${tot>0?Math.max(1,Math.round(r.co2/tot*100)):0}%"></div></td></tr>`).join('');
+  return head+`<div class="tblw"><table class="tbl" id="co2T1257"><thead><tr><th>${t(by==='cat'?'mk_cat':'mk_mat')}</th><th>${t('mk_vol')}</th><th>${t('co2_mass1257')}</th><th>${t('co2_f1257')}</th><th>${t('co2_kg1257')}</th><th>%</th><th></th></tr></thead><tbody>${rows}</tbody>
+    <tfoot><tr class="chg"><td><b>${t('mk_total')}</b></td><td></td><td class="n"><b>${co2Fmt1257(kg/1000,2)}</b></td><td></td><td class="n"><b>${co2Fmt1257(tot)}</b></td><td>100%</td><td></td></tr></tfoot></table></div>
+    <p class="note">${t('co2_note1257',A>0?co2Fmt1257(A,1):'—')}</p>`}
+function co2CSV1257(){const by=CO2V1257.by,L=co2Rows1257(by),q=x=>'"'+String(x).replace(/"/g,'""')+'"';
+  return'﻿'+[[t(by==='cat'?'mk_cat':'mk_mat'),t('mk_vol'),t('co2_mass1257'),t('co2_f1257'),t('co2_kg1257')].map(q).join(',')].concat(L.map(r=>[r.lab,r.vol.toFixed(3),(r.kg/1000).toFixed(3),by==='mat'?r.f:'',r.co2.toFixed(1)].map(q).join(','))).join('\r\n')}
+function co2Redo1257(){const w=$('#co2W1257');if(w)w.innerHTML=co2Body1257()}
+function dlgCo2_1257(){ui.helpAt='calc';openDlg(t('a_co2_1257'),`<div id="co2W1257">${co2Body1257()}</div>`,
+  `<button class="btn" data-co21257="def">${t('co2_def1257')}</button><button class="btn" data-co21257="csv">${t('a_csv')}</button><span style="flex:1"></span><button class="btn" data-close="1">${t('close')}</button>`,
+  {change(ev){const el=ev.target;if(el.id==='co2By1257'){CO2V1257.by=el.value==='cat'?'cat':'mat';co2Redo1257();return}
+     const k=el.dataset&&el.dataset.co2f1257;if(k==null)return;const v=parseFloat(el.value);if(!(v>=0)){co2Redo1257();return}
+     edit(()=>{const o=P.co2f1257&&typeof P.co2f1257==='object'?P.co2f1257:(P.co2f1257={});if(Math.abs(v-co2Def1257(co2Base1257(P,k)))<1e-9)delete o[k];else o[k]=Math.round(v*1e4)/1e4;if(!Object.keys(o).length)delete P.co2f1257});co2Redo1257()},
+   click(ev){const b=ev.target.closest&&ev.target.closest('[data-co21257]');if(!b)return;const k=b.dataset.co21257;
+     if(k==='def'){if(P.co2f1257){edit(()=>{delete P.co2f1257});toast(t('co2_reset1257'))}co2Redo1257()}
+     else if(k==='csv')saveFile(fname('-'+t('a_co2_1257'),'.csv'),co2CSV1257(),'text/csv').then(ok=>{if(!ok)toast(t('export_na'))})}},'wide')}
+XA.co2_1257=dlgCo2_1257;BTN['@co2_1257']=['report',''];
+{const R=RIBBON.find(r=>r.id==='analyze');if(R&&!R.panels.some(p=>p&&p.t==='p_co2_1257')){const i=R.panels.findIndex(p=>p&&p.t==='p_reports');R.panels.splice(i<0?R.panels.length:i+1,0,{t:'p_co2_1257',b:['@co2_1257']})}}
+/* the takeoff schedule's field Material: Embodied Carbon, after Material: Mass */
+{const f0=mtoAll;mtoAll=function(P0,cat,tr){const F=f0.apply(this,arguments),i=F.findIndex(f=>f.k==='m_kg');
+  F.splice(i<0?F.length:i+1,0,{k:'m_co2',l:tr('mto_f_co2_1257'),g:x=>x.p?'':x.v/1e9*x.rho*co2F1257(P0,x.k,x.b),grp:'m',num:1,dec:0,sep:1,sum:1});return F}}
+XC.push(()=>{const o=P.co2f1257;if(o===undefined)return;const n={};if(o&&typeof o==='object')for(const k in o){const v=+o[k];if(isFinite(v)&&v>=0&&k.length<80)n[k]=v}if(Object.keys(n).length)P.co2f1257=n;else delete P.co2f1257});
+Object.assign(STR,{a_co2_1257:['คาร์บอนแฝงของวัสดุ (Embodied Carbon)','Embodied Carbon'],p_co2_1257:['คาร์บอน','Carbon'],
+  co2_by1257:['แสดงตาม','Show by'],co2_bymat1257:['วัสดุ','Material'],co2_bycat1257:['หมวด','Category'],
+  co2_t1257:['ตัน CO₂e','t CO₂e'],co2_m2_1257:['kgCO₂e/ตร.ม. ของพื้น','kgCO₂e per m² of floor'],co2_mass1257:['มวล (ตัน)','Mass (t)'],
+  co2_f1257:['ค่าคาร์บอน (kgCO₂e/kg)','Carbon factor (kgCO₂e/kg)'],co2_kg1257:['คาร์บอนแฝง (kgCO₂e)','Embodied carbon (kgCO₂e)'],
+  co2_def1257:['คืนค่าคาร์บอนมาตรฐาน','Reset factors'],co2_reset1257:['ค่าคาร์บอนกลับเป็นค่ามาตรฐานแล้ว','Carbon factors are back to the typical values'],
+  co2_none1257:['ยังไม่มีชิ้นงานที่มีปริมาณวัสดุ (ผนัง พื้น หลังคา ฝ้า เสา คาน ฐานราก บันได)','No elements with material quantities yet (walls, floors, roofs, ceilings, columns, beams, foundations, stairs)'],
+  co2_note1257:['คาร์บอนแฝง = มวลจาก Material Takeoff × ค่าคาร์บอนของวัสดุ (ช่วงผลิตวัสดุ A1–A3 ค่าทั่วไปแบบฐานข้อมูล ICE) แก้ค่าของโครงการได้ในตาราง · พื้นที่พื้นรวม {0} ตร.ม. · ค่าเป็นการประมาณเบื้องต้นเพื่อเปรียบเทียบทางเลือก ไม่ใช่การประเมินวัฏจักรชีวิตเต็มรูปแบบ','Embodied carbon = the Material Takeoff mass × the material\'s carbon factor (product stage A1–A3, typical values in the manner of the ICE database), which can be typed for the project · floor area {0} m² · an early estimate for comparing options, not a full life cycle assessment'],
+  mto_f_co2_1257:['วัสดุ: คาร์บอนแฝง (kgCO₂e)','Material: Embodied Carbon (kgCO₂e)']});
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -81965,6 +82020,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.1254 · แกลเลอรีภาพเรนเดอร์ (Render Gallery) แบบ Revit ที่แท็บมุมมอง ข้างปุ่ม เรนเดอร์: ภาพเรนเดอร์ทุกภาพในโครงการแสดงเป็นรูปย่อในหน้าต่างเดียว ค้นหาและเรียงได้ คลิกภาพเพื่อวางบนแผ่นงาน ส่งออก หรือลบ
 - V1.1255 · เปิด/ปิดแผงคุณสมบัติด้วย Ctrl+1 และคีย์ลัด PR แบบ Revit (นอกจาก PP และ VP ที่มีอยู่)
 - V1.1256 · ลิงก์โมเดล PENUM BIM (Link Model) แบบ Revit Link Revit: เลือกไฟล์โครงการ PENUM BIM อีกไฟล์ โมเดลของโครงการนั้นจะเป็นแบบอ้างอิงในโครงการนี้ แสดงในมุมมอง 3 มิติ รูปด้าน รูปตัด และตัดในทุกแปลน เลือกชิ้นงานในโมเดลเพื่อดูข้อมูล ซ่อนบางประเภท ตารางของลิงก์ และ โหลดใหม่จากไฟล์ ได้เหมือนลิงก์ IFC ปุ่มอยู่หน้าแรกของแผง ลิงก์ ในแท็บ แทรก และใน จัดการแบบอ้างอิง
+- V1.1257 · คาร์บอนแฝงของวัสดุ (Embodied Carbon) ที่แท็บ วิเคราะห์ แบบ Total Carbon ของ Revit 2026: รวมมวลวัสดุจาก Material Takeoff คูณค่าคาร์บอน (kgCO₂e/kg) ของแต่ละวัสดุ แสดงตามวัสดุหรือตามหมวด สัดส่วนแต่ละรายการ รวมเป็นตัน CO₂e และต่อ ตร.ม. ของพื้น แก้ค่าคาร์บอนของโครงการได้ในตาราง ส่งออก CSV และตาราง Material Takeoff มีช่อง วัสดุ: คาร์บอนแฝง
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -83423,6 +83479,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.1254 · Render Gallery as in Revit, next to Render on the View tab: every rendering of the project as a picture in one dialog, searchable and sorted, click one to place, export or delete it
 - V1.1255 · Ctrl+1 and the PR shortcut open and close the Properties palette as in Revit (besides PP and VP)
 - V1.1256 · Link Model as Revit's Link Revit: pick another PENUM BIM project file and its model lies in this project as a reference, shown in 3D views, elevations and sections and cut in every plan; its elements can be picked and looked at, classes hidden, scheduled and reloaded as with a linked IFC. The button leads the Link panel of the Insert tab and Manage Links
+- V1.1257 · Embodied Carbon on the Analyze tab, as Revit 2026's Total Carbon: the Material Takeoff masses × each material's carbon factor (kgCO₂e/kg), by material or by category, with each share, the total in t CO₂e and per m² of floor; factors can be typed for the project; CSV; Material Takeoff schedules get Material: Embodied Carbon
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -90396,6 +90453,10 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.1257 test API: Embodied Carbon */
+window.PenumBIM.r1257={ribbon:()=>{const R=RIBBON.find(r=>r.id==='analyze');return R?R.panels.filter(p=>p&&p.t).map(p=>p.t):[]},rows:by=>co2Rows1257(by||'mat'),take:()=>mtakeRows(P),
+  f:(k,b)=>co2F1257(P,k,b),def:b=>co2Def1257(b),own:()=>P.co2f1257?Object.assign({},P.co2f1257):null,area:()=>co2Area1257(),csv:()=>co2CSV1257(),
+  mto:()=>mtoAll(P,'*',t).map(f=>f.k),fieldSum:()=>{const F=mtoAll(P,'*',t).find(f=>f.k==='m_co2'),Q=QTY();let s=0;for(const e of P.els)for(const x of mtoParts(P,e,Q,t))if(!x.p)s+=+F.g(x)||0;return s}};
 /* V1.1256 test API: Link Model */
 window.PenumBIM.r1256={ribbon:()=>{const m=(RIBBON.find(r=>r.id==='insert')||{panels:[]}).panels.find(p=>p.t==='p_link');return m?m.b.slice(0,3):[]},
   json:()=>projStr(),open:(txt,name,re)=>lmOpen1256(txt,name,re||0),
