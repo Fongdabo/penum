@@ -14663,7 +14663,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=1290,V1_NAME='V1.1280';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=1291,V1_NAME='V1.1281';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -15955,7 +15955,7 @@ XP.push((c,els)=>{let h='';
   if(K.length){h+=PR.grp('g_keys');for(const v of K){const a=(els[0].kv||{})[v.id]||0,same=els.every(x=>((x.kv||{})[v.id]||0)===a),id='p_kv_'+v.id;
       h+=`<div class="pr"><label for="${id}">${esc(v.kname)}</label><div><select id="${id}" data-p="kv:${v.id}">${same?'':`<option value="" selected>${t('varies')}</option>`}<option value="0"${same&&!a?' selected':''}>${esc(t('ksc_none'))}</option>${(v.krows||[]).map(r=>`<option value="${r.id}"${same&&r.id===a?' selected':''}>${esc(r.key||'—')}</option>`).join('')}</select></div></div>`;
       if(same&&a&&(v.kflds||[]).length){const F=keyFields(P,c);h+=`<p class="pnote">${esc(t('ks_by',(v.krows.find(r=>r.id===a)||{}).key||'—',v.kflds.map(k=>(F.find(f=>f.k===k)||{l:k}).l).join(', ')))}</p>`}}}
-  if(c==='vp'&&els.length===1){const V=viewById(els[0].view);if(V&&V.kind==='schedule')h+=PR.grp('g_split')+PR.num('seg','p_seg',els[0].seg||1,'','step="1" min="1" max="8"')+`<p class="pnote">${t('n_seg')}</p>`}
+  if(c==='vp'&&els.length===1){const V=viewById(els[0].view);if(V&&V.kind==='schedule')h+=PR.grp('g_split')+(els[0].sp1281?'':PR.num('seg','p_seg',els[0].seg||1,'','step="1" min="1" max="8"')+`<p class="pnote">${t('n_seg')}</p>`)}
   return h});
 /* the Properties of a schedule of a category or of keys */
 XVR.push(v=>{if(v.kind!=='schedule'||(v.sched!=='cat'&&v.sched!=='key'))return'';const key=v.sched==='key';
@@ -79391,6 +79391,75 @@ Object.assign(STR,{t_ifpl1279:['วางลิงก์','Place Link'],ifp_pbp1
 function lmSh1280(S){const I=(S&&S.info)||{};if(!ST818_K.some(k=>shcN(I[k])!==0))return null;          /* no shared coordinates of its own: its file stays as it was (V1.1271: Not Shared) */
   const P0=P;try{P=S;const M=shcM();return{e:M.x,n:M.y,a:M.a,k:1,h:M.z}}catch(e){return null}finally{P=P0}}
 {const f0=ifcBlob;ifcBlob=(R,name)=>{const B=f0(R,name);if(B&&B.pm1256&&B.pm1256.sh1280&&!B.map)B.map=Object.assign({},B.pm1256.sh1280);return B}}
+/* ===== 1281 Split & Place of schedules on sheets (V1.1281; Revit 2022+: Modify | Schedule Graphics › Split & Place — split by Number of Segments or
+   Segment Height, and place the segments on this sheet or on other sheets).  A schedule placed on a sheet could be split into equal segments side by side
+   (V1.87, vp.seg).  Split & Place… in its Properties now opens Revit's choices: split by a number of segments (2–8) or by a segment height (paper mm, the
+   rows that fit, headings included), and place the segments side by side on this sheet or each on its own sheet (chosen sheets, or new ones made with
+   the next sheet numbers).  Segments on other sheets are viewports of the same schedule with vp.sp1281 = {m: 'n' | 'h', n, h, g: the group, i: which
+   segment, c: how many}: each shows its rows (the last takes what is left, with the totals), and they follow the schedule as it changes.  Split & Place
+   again replaces them; Unsplit brings the schedule back to one piece.  One Undo step. ===== */
+const SP1281_HMIN=20,SP1281_HMAX=2000;
+/* the rows per segment of schedule box b (N rows) for split S */
+function sp1281Per(b,S,N){if(S.m==='h'){const H=clamp(+S.h||0,SP1281_HMIN,SP1281_HMAX);let r=1;while(r<N&&sbH107(b,r+1,null)<=H)r++;return r}return Math.ceil(N/clamp(Math.round(+S.n)||2,1,8))}
+{const f0=vpBox;vpBox=function(vp){const S=vp&&vp.sp1281;if(!S||typeof S!=='object')return f0.apply(this,arguments);const V=viewById(vp.view);if(!V||V.kind!=='schedule')return f0.apply(this,arguments);
+  const b=f0(Object.assign({},vp,{sp1281:undefined,seg:undefined,r0:undefined}));if(!b||!b.cells||b.cells.length<2)return b;const N=b.cells.length,per=sp1281Per(b,S,N);
+  if(S.g==null){if(per>=N)return b;const segs=Math.ceil(N/per),gap=6;return Object.assign({},b,{segs,per,gap,w:Math.max(segs*b.tw+(segs-1)*gap,b.w),h:sbH107(b,per,b.ft)})}
+  const c=Math.max(1,Math.round(+S.c)||1),i=clamp(Math.round(+S.i)||0,0,c-1),r0=Math.min(N,i*per),r1=i===c-1?N:Math.min(N,(i+1)*per);
+  return f0(Object.assign({},vp,{sp1281:undefined,seg:undefined,r0,r1,last:i===c-1}))}}
+/* where a viewport is: {vp, sh} */
+function sp1281Find(id){for(const sh of P.views)if(sh.kind==='sheet')for(const vp of sh.vps||[])if(vp.id===id)return{vp,sh};return null}
+const sp1281Group=g=>{const o=[];for(const sh of P.views)if(sh.kind==='sheet')for(const vp of sh.vps||[])if(vp.sp1281&&vp.sp1281.g===g)o.push({vp,sh});return o.sort((a,b)=>a.vp.sp1281.i-b.vp.sp1281.i)};
+/* how many segments a split gives now */
+function sp1281Count(vp,S){const b=vpBox(Object.assign({},vp,{sp1281:undefined,seg:undefined,r0:undefined}));if(!b||!b.cells||b.cells.length<2)return 1;const N=b.cells.length;return Math.ceil(N/sp1281Per(b,S,N))}
+/* o: {m, n, h, on: 's' this sheet | 'x' other sheets, to: [sheet id or 0 (new)] for segments 2 …}; returns the viewports of the segments */
+function sp1281Apply(id,o){const F=sp1281Find(id);if(!F)return null;const{vp,sh}=F,V=viewById(vp.view);if(!V||V.kind!=='schedule')return null;
+  const S={m:o.m==='h'?'h':'n'};if(S.m==='h')S.h=Math.round(clamp(+o.h||0,SP1281_HMIN,SP1281_HMAX));else S.n=clamp(Math.round(+o.n)||2,1,8);
+  let out=[];edit(()=>{const g0=vp.sp1281&&vp.sp1281.g;if(g0!=null)for(const q of sp1281Group(g0))if(q.vp!==vp)q.sh.vps=q.sh.vps.filter(x=>x!==q.vp);
+    delete vp.sp1281;delete vp.seg;const c=sp1281Count(vp,S);
+    if(c<2){out=[vp];return}
+    if(o.on!=='x'){if(S.m==='n')vp.seg=S.n;else vp.sp1281=S;out=[vp];return}
+    const g='s'+vp.id+'.'+Date.now().toString(36);vp.sp1281=Object.assign({},S,{g,i:0,c});out=[vp];const to=Array.isArray(o.to)?o.to:[];
+    for(let i=1;i<c;i++){let s=viewById(+to[i-1]);if(!s||s.kind!=='sheet'||s===sh)s=shMake218({no:shNext218(P),name:(V.name||'')+' ('+(i+1)+')',size:sh.size,tb:sh.tb});
+      const q=addViewport(s,vp.view);q.x=vp.x;q.y=vp.y;q.sp1281=Object.assign({},S,{g,i,c});out.push(q)}});
+  refresh();return out}
+function sp1281Unsplit(id){const F=sp1281Find(id);if(!F)return false;const{vp}=F;edit(()=>{const g=vp.sp1281&&vp.sp1281.g;if(g!=null)for(const q of sp1281Group(g))if(q.vp!==vp)q.sh.vps=q.sh.vps.filter(x=>x!==q.vp);delete vp.sp1281;delete vp.seg});refresh();return true}
+/* tidy: a split only on schedule viewports; a group whose segments were deleted counts what is left, in order */
+XC.push(()=>{const G=new Map();for(const sh of P.views){if(sh.kind!=='sheet')continue;for(const vp of sh.vps||[]){if(vp.sp1281===undefined)continue;const S=vp.sp1281,V=viewById(vp.view);
+    if(!S||typeof S!=='object'||!V||V.kind!=='schedule'||(S.m!=='n'&&S.m!=='h')){delete vp.sp1281;continue}
+    if(S.m==='h'){S.h=clamp(+S.h||SP1281_HMIN,SP1281_HMIN,SP1281_HMAX);delete S.n}else{S.n=clamp(Math.round(+S.n)||2,1,8);delete S.h}
+    if(S.g!=null){S.g=String(S.g);(G.get(S.g)||G.set(S.g,[]).get(S.g)).push(vp)}else{delete S.i;delete S.c}}}
+  for(const L of G.values()){L.sort((a,b)=>(+a.sp1281.i||0)-(+b.sp1281.i||0));L.forEach((vp,i)=>{vp.sp1281.i=i;vp.sp1281.c=L.length});if(L.length===1){const S=L[0].sp1281;delete S.g;delete S.i;delete S.c}}});
+/* Properties of a schedule viewport: Split & Place…, Unsplit, and which segment it is */
+XP.push((c,els)=>{if(c!=='vp'||els.length!==1)return'';const vp=els[0],V=viewById(vp.view);if(!V||V.kind!=='schedule')return'';const S=vp.sp1281;let h='';
+  if(S&&S.g!=null)h+=PR.ro('p_sp1281seg',t('sp1281_of',(+S.i||0)+1,+S.c||1));if(S&&S.m==='h')h+=PR.ro('p_sp1281h',saN(S.h,0)+' '+t('u_mm'));
+  return h+`<div class="pa"><button class="btn" data-act="sp1281" data-arg="${vp.id}">${esc(t('a_sp1281'))}</button>${S||vp.seg?`<button class="btn" data-act="sp1281u" data-arg="${vp.id}">${esc(t('a_sp1281u'))}</button>`:''}</div>`});
+function dlgSp1281(id){const F=sp1281Find(id);if(!F){toast(t('sp1281_need'));return}const{vp,sh}=F,S0=vp.sp1281||{},sheets=P.views.filter(s=>s.kind==='sheet'&&s!==sh);
+  const m0=S0.m==='h'?'h':'n',n0=S0.n||vp.seg||2,h0=S0.h||Math.round(Math.max(SP1281_HMIN,(vpBox(Object.assign({},vp,{sp1281:undefined,seg:undefined})).h||100)/2)),on0=S0.g!=null?'x':'s';
+  const body=`<div class="fr"><label>${esc(t('sp1281_by'))}</label><span class="rad"><label><input type="radio" name="sp1281m" value="n"${m0==='n'?' checked':''}> ${esc(t('sp1281_n'))}</label><label><input type="radio" name="sp1281m" value="h"${m0==='h'?' checked':''}> ${esc(t('sp1281_h'))}</label></span></div>
+    <div class="fr"><label for="sp1281n">${esc(t('sp1281_n'))}</label><input type="number" id="sp1281n" value="${n0}" min="2" max="8" step="1"></div>
+    <div class="fr"><label for="sp1281h">${esc(t('sp1281_h'))} (${esc(t('u_mm'))})</label><input type="number" id="sp1281h" value="${h0}" min="${SP1281_HMIN}" max="${SP1281_HMAX}" step="5"></div>
+    <div class="fr"><label>${esc(t('sp1281_on'))}</label><span class="rad"><label><input type="radio" name="sp1281o" value="s"${on0==='s'?' checked':''}> ${esc(t('sp1281_s'))}</label><label><input type="radio" name="sp1281o" value="x"${on0==='x'?' checked':''}> ${esc(t('sp1281_x'))}</label></span></div>
+    <div id="sp1281to"></div><p class="note" id="sp1281note"></p>`;
+  openDlg(t('t_sp1281'),body,`<button class="btn" data-close="1">${esc(t('cancel'))}</button><button class="btn primary" data-sp1281="go">${esc(t('ok'))}</button>`,{
+    change(){upd()},input(){upd()},
+    click(ev){if(!ev.target.closest('[data-sp1281="go"]'))return;const o=rd();o.to=[...document.querySelectorAll('#dlg [data-sp1281to]')].map(s=>+s.value||0);closeDlg();
+      const r=sp1281Apply(id,o);if(r)toast(t(r.length>1&&o.on==='x'?'sp1281_done_x':'sp1281_done',r.length>1?r.length:sp1281Count(vp,o.m==='h'?{m:'h',h:o.h}:{m:'n',n:o.n})),7000)}});
+  function rd(){const q=s=>(document.querySelector(`#dlg input[name="${s}"]:checked`)||{}).value;return{m:q('sp1281m')||'n',n:+$('#sp1281n').value,h:+$('#sp1281h').value,on:q('sp1281o')||'s'}}
+  function upd(){const o=rd(),S=o.m==='h'?{m:'h',h:clamp(o.h||0,SP1281_HMIN,SP1281_HMAX)}:{m:'n',n:clamp(Math.round(o.n)||2,1,8)},c=sp1281Count(Object.assign({},vp,{sp1281:undefined,seg:undefined}),S),box=$('#sp1281to');
+    const keep=[...box.querySelectorAll('[data-sp1281to]')].map(s=>s.value);let h='';
+    if(o.on==='x')for(let i=1;i<c;i++){const cur=keep[i-1]!=null?keep[i-1]:'0';h+=`<div class="fr"><label>${esc(t('sp1281_seg',i+1))}</label><select data-sp1281to="${i}"><option value="0"${cur==='0'?' selected':''}>${esc(t('sp1281_new'))}</option>${sheets.map(s=>`<option value="${s.id}"${cur===String(s.id)?' selected':''}>${esc((s.number||'')+' - '+(s.name||''))}</option>`).join('')}</select></div>`}
+    box.innerHTML=h;$('#sp1281note').textContent=t(c<2?'sp1281_one':'sp1281_cnt',c)}
+  upd()}
+XA.sp1281=arg=>{const id=arg!=null&&arg!==''?+arg:ui.sel.size===1?[...ui.sel][0]:null;if(id==null){toast(t('sp1281_need'));return}dlgSp1281(id)};
+XA.sp1281u=arg=>{if(sp1281Unsplit(+arg))toast(t('sp1281_un'))};
+Object.assign(STR,{t_sp1281:['แบ่งและวางตาราง (Split & Place)','Split & Place'],a_sp1281:['แบ่งและวาง (Split & Place)…','Split & Place…'],a_sp1281u:['รวมตารางกลับ (Unsplit)','Unsplit'],
+  sp1281_by:['แบ่งตาม','Split by'],sp1281_n:['จำนวนช่วง','Number of Segments'],sp1281_h:['ความสูงแต่ละช่วง','Segment Height'],
+  sp1281_on:['วางช่วงต่าง ๆ','Place segments'],sp1281_s:['เรียงกันบนแผ่นนี้','Side by side on this sheet'],sp1281_x:['ช่วงละแผ่นงาน','Each on its own sheet'],
+  sp1281_seg:['ช่วงที่ {0} วางบน','Segment {0} on'],sp1281_new:['แผ่นงานใหม่','New sheet'],sp1281_cnt:['ได้ {0} ช่วง (ช่วงสุดท้ายรับแถวที่เหลือและผลรวม)','{0} segments (the last takes the rows left and the totals)'],
+  sp1281_one:['ตารางสั้นพอ: ไม่ต้องแบ่ง','The schedule fits: it stays in one piece'],
+  sp1281_done:['แบ่งตารางเป็น {0} ช่วงบนแผ่นนี้แล้ว','Split into {0} segments on this sheet'],sp1281_done_x:['แบ่งตารางเป็น {0} ช่วง วางช่วงละแผ่นงานแล้ว','Split into {0} segments, each on its own sheet'],
+  sp1281_un:['รวมตารางกลับเป็นชิ้นเดียวแล้ว','The schedule is in one piece again'],sp1281_need:['เลือกตารางที่วางบนแผ่นงานก่อน','Select a schedule placed on a sheet first'],
+  p_sp1281seg:['ช่วงของตาราง','Schedule Segment'],sp1281_of:['{0} จาก {1}','{0} of {1}'],p_sp1281h:['ความสูงแต่ละช่วง','Segment Height']});
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -82933,6 +83002,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.1278 · ขีดปลายเส้นชี้ (Leader Tick Mark) ของชนิดเส้นบอกระยะแบบ Revit: เมื่อย้ายตัวเลขของเส้นบอกระยะออกไปจนมีเส้นชี้ ปลายเส้นชี้ที่แตะเส้นบอกระยะมีจุด ลูกศร หรือขีดเฉียงตามชนิด (ค่าเริ่มต้น ไม่มี เหมือนเดิม)
 - V1.1279 · ตำแหน่งที่วางลิงก์แบบ Revit (Positioning): ลิงก์โมเดล PENUM BIM วางให้จุดอ้างอิงโครงการตรงกันได้ (Project Base Point to Project Base Point) และลิงก์ IFC หรือโมเดลวางเองได้ (Manual – Origin, Manual – Base Point, Manual – Center): เส้นขอบ กริด และกรอบชิ้นงานของโมเดลเลื่อนตามตัวชี้ในแปลน Space หมุน 90° คลิกเพื่อวาง
 - V1.1280 · พิกัดร่วมของโมเดลที่ลิงก์แบบ Revit: ลิงก์โมเดล PENUM BIM เก็บพิกัดร่วมของโครงการนั้นไว้ด้วย (หมุดสำรวจ N/E ระดับ และทิศเหนือจริง) วางแบบ ตามหมุดสำรวจ (Shared Coordinates) แล้วพิกัดของสองโครงการตรงกัน หมุนตามทิศเหนือจริงที่ต่างกัน รับพิกัดจากลิงก์ (Acquire Coordinates) และไซต์ที่ใช้ร่วม (Shared Site) ก็ถูกต้อง (ลิงก์เดิมกด โหลดใหม่จากไฟล์)
+- V1.1281 · แบ่งและวางตาราง (Split & Place) แบบ Revit: ตารางบนแผ่นงานแบ่งตามจำนวนช่วงหรือความสูงแต่ละช่วงได้ และวางช่วงต่าง ๆ เรียงกันบนแผ่นนี้ หรือช่วงละแผ่นงาน (เลือกแผ่นหรือสร้างแผ่นใหม่) ช่วงสุดท้ายรับแถวที่เหลือพร้อมผลรวม ปุ่ม รวมตารางกลับ (Unsplit)
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -84415,6 +84485,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.1278 · Leader Tick Mark of dimension types as in Revit: where the leader of a moved dimension value meets the dimension line it gets a dot, an arrow or a diagonal tick by the type (None by default, as before)
 - V1.1279 · Positioning of links as in Revit: a linked PENUM BIM model can be placed Project Base Point to Project Base Point, and an IFC or model link can be placed by hand (Manual – Origin, Manual – Base Point, Manual – Center): the outline, grids and element boxes of the model follow the pointer in a plan, Space turns it 90° and a click places it
 - V1.1280 · Shared coordinates of linked models as in Revit: a linked PENUM BIM model keeps the shared coordinates of its project (survey point N/E, elevation and true north), so placing it By the survey point (shared coordinates) lines the two projects' coordinates up, turned by the difference of their true norths, and Acquire Coordinates and Shared Site work with it (older links: Reload From)
+- V1.1281 · Split & Place of schedules as in Revit: a schedule on a sheet splits by a number of segments or by a segment height, and the segments go side by side on this sheet or each on its own sheet (chosen, or new sheets); the last segment takes the rows left with the totals; Unsplit brings it back
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -91388,6 +91459,11 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.1281 test API: Split & Place of schedules */
+window.PenumBIM.r1281={apply:(id,o)=>{const r=sp1281Apply(id,o);return r?r.map(v=>v.id):null},unsplit:id=>sp1281Unsplit(id),
+  pieces:sid=>{const o=[];for(const sh of P.views)if(sh.kind==='sheet')for(const vp of sh.vps||[])if(vp.view===sid){const B=vpBox(vp);o.push({id:vp.id,sh:sh.id,no:sh.number,sp:vp.sp1281?Object.assign({},vp.sp1281):null,seg:vp.seg||0,rows:B&&B.cells?B.cells.length:0,segs:B&&B.segs||1,per:B&&B.per||0,h:B?Math.round(B.h):0,ft:!!(B&&B.ft)})}return o},
+  rows:sid=>{const sh=P.views.find(s=>s.kind==='sheet'&&(s.vps||[]).some(v=>v.view===sid));const vp=sh&&sh.vps.find(v=>v.view===sid);const B=vp&&vpBox(Object.assign({},vp,{sp1281:undefined,seg:undefined,r0:undefined}));return B?B.cells.length:0},
+  sheets:()=>P.views.filter(s=>s.kind==='sheet').map(s=>({id:s.id,no:s.number,n:(s.vps||[]).length}))};
 /* V1.1280 test API: shared coordinates of linked models */
 window.PenumBIM.r1280={map:id=>{const e=IDX.get(id),B=e&&CADB.get(e.key);return B?B.map||null:null},
   en:(id,x,y)=>{const e=IDX.get(id),B=e&&CADB.get(e.key);if(!B)return null;const q=linkF(e).to(x-B.cx,y+B.cy),M=shcM(),r=trM(M,q[0],-q[1],0);return[Math.round(r[0]*10)/10,Math.round(r[1]*10)/10]},
