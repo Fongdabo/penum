@@ -23,8 +23,22 @@ function qsgFields(Q){const b=`co.quotes.${Q.id}`,cur=qsgCur(Q),man=qsgMan(Q),L=
   h=h.replace(new RegExp(`<label>ผู้ลงนาม<input data-p="co\\.quotes\\.${Q.id}\\.signName"[^>]*></label><label>ตำแหน่งผู้ลงนาม<input data-p="co\\.quotes\\.${Q.id}\\.signPos"[^>]*></label>`),()=>qsgFields(Q));
   const ct=qsgContacts(Q.cust);if(ct.length&&!String(Q.attn||'').trim()&&(Q.status||'draft')==='draft'){Q.attn=ct[0];save()}
   h=h.replace(new RegExp(`(<label>เรียน<input data-p="co\\.quotes\\.${Q.id}\\.attn")([^>]*)placeholder="[^"]*"`),`$1 list="qsgAttn"$2placeholder="${ct.length?'เลือกหรือพิมพ์ชื่อผู้ติดต่อ':'ใส่ชื่อผู้ติดต่อในข้อมูลลูกค้า แล้วชื่อจะขึ้นเอง'}"`)+`<datalist id="qsgAttn">${ct.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
-  h=h.replace(new RegExp(`(<label>ผู้เสนอราคา<input data-p="co\\.quotes\\.${Q.id}\\.by")`),`$1 list="qsgNames"${by?` placeholder="${esc(by)}"`:''}`);
+  h=h.replace(new RegExp(`<label>ผู้เสนอราคา<input data-p="co\\.quotes\\.${Q.id}\\.by"[^>]*></label>`),()=>qsgByField(Q,by));
   return h}}
+// 4.99.149 ("ทำไมชื่อผู้เสนอราคาเลือกได้แค่คนล็อกอิน"): ผู้เสนอราคา was a text box with a name list, and a browser's list only offers the
+// names that match what is already in the box, so with a name filled in it showed that one name only. It is now a list of every active
+// staff member (ทีมงาน), like ตำแหน่งผู้ลงนาม; "พิมพ์ชื่อเอง…" (Q.byMan) brings back a text box for someone not on the staff list.
+// A name already on a quote that is not on the staff list stays as its own entry, so nothing is lost.
+function qsgByField(Q,meNm){const b=`co.quotes.${Q.id}`,L=qsgStaff(),cur=String(Q.by||'').trim(),hit=L.some(s=>s.name.trim()===cur),man=!!Q.byMan;
+  const o=[`<option value=""${!cur&&!man?' selected':''}>– เลือกผู้เสนอราคา –</option>`,
+    ...L.map(s=>`<option value="${esc(s.name.trim())}"${!man&&cur===s.name.trim()?' selected':''}>${esc(s.name.trim())}${s.role?` · ${esc(s.role)}`:''}${meNm&&s.name.trim()===meNm?' (คุณ)':''}</option>`),
+    ...(cur&&!hit&&!man?[`<option value="${esc(cur)}" selected>${esc(cur)} (ไม่อยู่ในทีมงาน)</option>`]:[]),
+    `<option value="_m"${man?' selected':''}>พิมพ์ชื่อเอง…</option>`];
+  return `<label>ผู้เสนอราคา<select class="qsgBy" data-id="${Q.id}" title="เลือกพนักงานคนไหนก็ได้ รายชื่อมาจาก ทีมงาน">${o.join('')}</select></label>${man?`<label>ผู้เสนอราคา (พิมพ์เอง)<input data-p="${b}.by" value="${esc(Q.by||'')}" placeholder="พิมพ์ชื่อผู้เสนอราคา"></label>`:''}`}
+document.addEventListener('change',e=>{const el=e.target;if(!el.classList||!el.classList.contains('qsgBy'))return;
+  const Q=(CO().quotes||[]).find(q=>q.id===el.dataset.id);if(!Q)return;const v=el.value;
+  if(v==='_m')Q.byMan=1;else{delete Q.byMan;Q.by=v}
+  save();render()});
 document.addEventListener('change',e=>{const el=e.target;if(!el.classList||!el.classList.contains('qsgPos'))return;
   const Q=(CO().quotes||[]).find(q=>q.id===el.dataset.id);if(!Q)return;const v=el.value;
   if(v==='_m'){Q.sgMan=1}else if(!v){delete Q.sgMan;Q.signName='';Q.signPos=''}
@@ -45,5 +59,7 @@ function qsgContacts(cid,skip){const C=CO(),c=cid&&(C.customers||[]).find(x=>x.i
   const by=qsgMe();if(by&&!q.by)q.by=by;return q}}
 if(typeof I18N==='object'&&I18N.en&&I18N.en.x)Object.assign(I18N.en.x,{'– เลือกตำแหน่ง –':'– Choose a position –','พิมพ์ตำแหน่งเอง…':'Type a position…',
   'เลือกหรือพิมพ์ชื่อผู้ติดต่อ':'Choose or type a contact','ใส่ชื่อผู้ติดต่อในข้อมูลลูกค้า แล้วชื่อจะขึ้นเอง':'Add a contact to the customer and it fills in here',
-  'ตำแหน่ง (พิมพ์เอง)':'Position (typed)','(ไม่ระบุตำแหน่ง)':'(no position)','เลือกตำแหน่ง หรือพิมพ์ชื่อ':'Choose a position or type a name',
+  'ตำแหน่ง (พิมพ์เอง)':'Position (typed)','– เลือกผู้เสนอราคา –':'– Choose who quotes –','พิมพ์ชื่อเอง…':'Type a name…',
+  'ผู้เสนอราคา (พิมพ์เอง)':'Prepared by (typed)','พิมพ์ชื่อผู้เสนอราคา':'Type the name','(ไม่อยู่ในทีมงาน)':'(not in Team)','(คุณ)':'(you)',
+  'เลือกพนักงานคนไหนก็ได้ รายชื่อมาจาก ทีมงาน':'Choose any staff member; the list comes from Team','(ไม่ระบุตำแหน่ง)':'(no position)','เลือกตำแหน่ง หรือพิมพ์ชื่อ':'Choose a position or type a name',
   'เลือกตำแหน่ง ชื่อผู้ลงนามขึ้นเอง รายชื่อมาจาก ทีมงาน':'Choose a position and the signer\'s name fills in; the list comes from Team'});
