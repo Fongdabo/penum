@@ -14663,7 +14663,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=1390,V1_NAME='V1.1380';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=1391,V1_NAME='V1.1381';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -82982,6 +82982,43 @@ XA.nwv1380=()=>dlgNwv1380();
 Object.assign(BTN,{'@nwv1380':['v3d','']});
 for(const R of RIBBON)for(const p of R.panels||[]){if(!p||!Array.isArray(p.b))continue;const i=p.b.indexOf('@nwc1379');if(i>=0&&!p.b.includes('@nwv1380'))p.b.splice(i+1,0,'@nwv1380')}
 
+/* ===== 1381 Begin with Riser / End with Riser of stairs (V1.1381; Revit: a stair run's Properties › Begin with Riser, End with Riser) =====
+   Every run started with a riser at its foot and ended with one at its head.  A straight, L-shaped or U-shaped stair's Properties now have Begin with
+   Riser and End with Riser (ticked as before).  Cleared, the stair begins (or ends) with a tread instead: an extra tread at the level of the floor it
+   starts from (or comes up to), the run one tread longer that way, no riser there; the number of risers and their height stay, the treads are one more.
+   Begin with Riser is the first run's foot, End with Riser the last run's head.  Plans (treads, walk line, cut line), 3D, elevations, sections, the opening
+   in the floor above, the tread count, Run Length, volume, the Material Takeoff and BOQ follow.  e.bwr1381 / e.ewr1381 = 0 when cleared; absent is ticked.
+   Winders, spirals and stairs by sketch keep both risers. ===== */
+Object.assign(STR,{p_bwr1381:['เริ่มด้วยลูกตั้ง (Begin with Riser)','Begin with Riser'],p_ewr1381:['จบด้วยลูกตั้ง (End with Riser)','End with Riser']});
+MST_OWN.add('bwr1381');MST_OWN.add('ewr1381');
+const bwrOn1381=e=>!(e&&e.bwr1381===0),ewrOn1381=e=>!(e&&e.ewr1381===0),wrOk1381=e=>!!e&&e.cat==='stair'&&!['S','P','LW','UW'].includes(e.shape);
+/* (the opening in the floor above: the old one and, when it ends with a tread, the strip over that tread; a tread at the foot is under no floor) */
+/* a run rebuilt from its foot A, way (dx, dy), n risers from z0 */
+function wrRun1381(R,A,n,z0,g,r,hw){const len=(n-1)*g,px=R.nx,py=R.ny,B=[A[0]+R.dx*len,A[1]+R.dy*len];
+  return Object.assign({},R,{A,B,n,z0,z1:z0+n*r,len,rect:[[A[0]+px*hw,A[1]+py*hw],[B[0]+px*hw,B[1]+py*hw],[B[0]-px*hw,B[1]-py*hw],[A[0]-px*hw,A[1]-py*hw]]})}
+{const f0=stairGeo;stairGeo=(P0,s)=>{const g=f0(P0,s);if(!g||g.spiral||g.wind||!g.runs||!g.runs.length||!wrOk1381(s)||s.msP!=null||!['I','L','U'].includes(g.shape))return g;
+  const b=!bwrOn1381(s),en=!ewrOn1381(s);if(!b&&!en)return g;const hw=g.W/2,m=30,G=g.g,r=g.r,runs=g.runs.slice();
+  if(b){const R=runs[0],A=[R.A[0]-R.dx*G,R.A[1]-R.dy*G];runs[0]=Object.assign(wrRun1381(R,A,R.n+1,R.z0-r,G,r,hw),{bwr1381:1})}          // one riser more below the floor: hidden (cut away in stParts), its tread at the floor
+  if(en){const k=runs.length-1,R=runs[k];runs[k]=Object.assign(wrRun1381(R,R.A,R.n+1,R.z0,G,r,hw),{bwr1381:R.bwr1381||runs[k].bwr1381,ewr1381:1})}          // one riser more above: cut away, its tread at the floor above
+  const o=Object.assign({},g,{runs,len:g.len+(b?G:0)+(en?G:0)}),R0=runs[0],RL=runs[runs.length-1];
+  o.polys=runs.map(q=>q.rect).concat(g.lands.map(l=>l.poly));o.path=g.path.slice();if(b)o.path[0]=R0.A;if(en)o.path[o.path.length-1]=RL.B;
+  if(en){const B0=g.runs[g.runs.length-1].B,B=RL.B;o.wells=g.wells.concat([[[B0[0]+RL.nx*(hw+m),B0[1]+RL.ny*(hw+m)],[B[0]+RL.dx*m+RL.nx*(hw+m),B[1]+RL.dy*m+RL.ny*(hw+m)],[B[0]+RL.dx*m-RL.nx*(hw+m),B[1]+RL.dy*m-RL.ny*(hw+m)],[B0[0]-RL.nx*(hw+m),B0[1]-RL.ny*(hw+m)]]])}
+  o.A=R0.A;o.B=R0.B;o.rect=R0.rect;
+  try{const SP=stSup(o.T);if(SP){const S=stParts(P0,s,o);if(S&&S.sup.length){const rc=S.sup.filter(p=>p.kind==='s').map(p=>p.plan);if(rc.length)o.polys=o.polys.concat(rc)}}}catch(_){}
+  o.hull=o.polys.length>1?hullOf([].concat(...o.polys)):R0.rect;o.wr1381={b,e:en};return o}}
+/* the parts: the riser below the floor (begin) and the one above it (end) cut away, structure and finishes */
+{const f0=stParts;stParts=(P0,e,g)=>{const S=f0(P0,e,g);if(!S||!S.g||!S.g.wr1381)return S;const r=S.g.r;
+  for(const X of S.runs){const R=X.R;
+    if(R.bwr1381){if(X.pr.length>=3)X.pr=stClip(X.pr,0,1,-r);X.rf=X.rf.filter(q=>q[3]>r+0.5).map(q=>q[2]<r?[q[0],q[1],r,q[3]]:q);X.tf=X.tf.filter(q=>q[3]>r-0.5)}
+    if(R.ewr1381){const H=(R.n-1)*r;if(X.pr.length>=3)X.pr=stClip(X.pr,0,-1,H);X.rf=X.rf.filter(q=>q[2]<H-0.5).map(q=>q[3]>H?[q[0],q[1],q[2],H]:q);X.tf=X.tf.filter(q=>q[3]<=H+0.5);X.fc=null;X.top=H}}
+  return S}}
+/* Properties: two ticks under Extend Below Riser Base */
+{const f0=st601Rows;st601Rows=(els,top)=>{const r=f0(els,top);if(!els.length||!els.every(e=>wrOk1381(e)&&e.msP==null))return r;
+  const b=els.every(bwrOn1381),en=els.every(ewrOn1381);return Object.assign({},r,{t:r.t+PR.chk('bwr1381','p_bwr1381',b)+PR.chk('ewr1381','p_ewr1381',en)})}}
+XF.push((cat,o,key,raw)=>{if(cat!=='stair'||(key!=='bwr1381'&&key!=='ewr1381'))return false;if(o.msP!=null||!wrOk1381(o))return true;
+  const on=raw===true||raw==='true'||raw==='1'||raw===1||raw==='on';if(on)delete o[key];else o[key]=0;return true});
+XC.push(()=>{for(const e of P.els){if(e.cat!=='stair')continue;for(const k of ['bwr1381','ewr1381'])if(e[k]!=null&&(e[k]!==0||e.msP!=null))delete e[k]}});
+
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -86624,6 +86661,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.1378 · เปิดไฟล์ Revit (.rvt .rfa .rte .rft) ที่เมนูไฟล์: อ่านข้อมูลไฟล์ (รุ่น Revit บิลด์ ที่บันทึกล่าสุด ผู้ใช้ การทำงานร่วม โมเดลกลาง รหัสเอกสาร) ชื่อ หมวด และชนิดของแฟมิลี และภาพตัวอย่าง (บันทึกเป็น PNG ได้) · ตัวโมเดลอ่านไม่ได้เพราะเป็นรูปแบบปิดของ Autodesk หน้าต่างบอกวิธีส่งออกเป็น IFC แล้วเปิดหรือลิงก์ต่อได้ทันที
 - V1.1379 · รายงานการชนจาก Navisworks (แท็บวิเคราะห์ และเมนูไฟล์): นำเข้ารายงาน Clash Detective แบบ XML แสดงทุกชุดทดสอบ ชื่อ สถานะ ระยะ ตำแหน่งกริด และสองชิ้นที่ชน หาชิ้นในโครงการจาก GlobalId ของ IFC, Tag/Element ID หรือชื่อ คลิกแถวเพื่อไปยังคู่ที่ชน (เลือกไว้ มีกรอบสีส้ม) เลือกชิ้นที่พบทั้งหมด และส่งออก CSV
 - V1.1380 · มุมมองสำหรับ Navisworks (แท็บวิเคราะห์ และเมนูไฟล์): ส่งออกมุมมอง 3 มิติ (ตำแหน่งตา ทิศมอง มุมกล้อง หรือความสูงของมุมมองขนาน และทางเดินชมที่เฟรมปัจจุบัน) เป็นไฟล์ Viewpoints XML หน่วยเมตร ตามพิกัดของไฟล์ IFC ที่ส่งออก นำเข้าใน Navisworks ได้ และนำไฟล์มุมมองจาก Navisworks กลับมาเป็นมุมมอง 3 มิติใหม่ได้ · ไม่ไปด้วย: กล่องตัด ชิ้นที่ซ่อน ภาพวาดทับ และการเอียงกล้อง
+- V1.1381 · เริ่มด้วยลูกตั้ง / จบด้วยลูกตั้ง (Begin with Riser / End with Riser) ในแผงคุณสมบัติของบันไดตรง รูป L และรูป U: เอาเครื่องหมายออกแล้วบันไดเริ่ม (หรือจบ) ด้วยลูกนอนที่ระดับพื้นแทนลูกตั้ง ช่วงบันไดยาวขึ้นหนึ่งลูกนอน จำนวนและความสูงลูกตั้งเท่าเดิม ลูกนอนเพิ่มหนึ่ง แปลน 3 มิติ รูปด้าน รูปตัด ช่องเปิดในพื้นชั้นบน จำนวนลูกนอน ปริมาตร และ BOQ ตาม
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -88206,6 +88244,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.1378 · Open Revit File (.rvt, .rfa, .rte, .rft) in the File menu: the file information (Revit version and build, last save path, user, worksharing, central model, document GUID), a family's name, category and types, and the preview picture (saved as PNG); the model itself cannot be read (Autodesk's closed format), so the dialog says how to export IFC and opens or links it
 - V1.1379 · Navisworks Clash Report (Analyze tab and File menu): imports a Clash Detective XML report with every test, clash name, status, distance, grid location and the two items; items are found in the project by IFC GlobalId, Tag / Element ID or name; click a row to go to the pair (selected, orange box), Select Found, CSV export
 - V1.1380 · Navisworks Viewpoints (Analyze tab and File menu): exports 3D views (eye, direction, field of view or ortho height; walkthroughs at their current frame) as a Navisworks viewpoints XML in metres in the IFC export's coordinates, and imports a viewpoints XML from Navisworks as new 3D views; section boxes, hidden items, redlines and camera roll do not travel
+- V1.1381 · Begin with Riser / End with Riser in the Properties of straight, L- and U-shaped stairs: cleared, the stair begins (or ends) with a tread at the floor's level instead of a riser, the run one tread longer, the risers' number and height kept, one tread more; plans, 3D, elevations, sections, the opening in the floor above, the tread count, volume and BOQ follow
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -95179,6 +95218,9 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.1381 test API: Begin/End with Riser */
+window.PenumBIM.r1381={geo:id=>{const e=P.els.find(x=>x.id===id),g=stairGeo(P,e);return{N:g.N,len:g.len,shape:g.shape,runs:g.runs.map(R=>({A:R.A,B:R.B,n:R.n,z0:R.z0,z1:R.z1,len:R.len})),wells:g.wells,path:g.path,wr:g.wr1381||null}},
+  parts:id=>{const e=P.els.find(x=>x.id===id),S=stParts(P,e);return S.runs.map(X=>({pr:X.pr,tf:X.tf,rf:X.rf,fc:X.fc,top:X.top}))},qty:id=>{const e=P.els.find(x=>x.id===id);return stQty(P,e,stairGeo(P,e))}};
 /* V1.1380 test API: Navisworks viewpoints */
 window.PenumBIM.r1380={xml:ids=>nwvXML1380(ids),cam:(id,asp)=>nwvCam1380(viewById(id),asp),parse:x=>nwvParse1380(x),imp:x=>nwvImport1380(x),quat:(R,U,B)=>nwvQuat1380(R,U,B),fwd:q=>nwvFwd1380(q),
   nav:id=>{const v=viewById(id);return v?JSON.parse(JSON.stringify(navOf(v))):null},view:id=>{const v=viewById(id);return v?JSON.parse(JSON.stringify(v)):null},views3:()=>P.views.filter(v=>v.kind==='3d').map(v=>[v.id,v.name,!!v.persp,!!walkOf(v)]),
