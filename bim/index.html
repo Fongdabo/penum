@@ -14674,7 +14674,7 @@ function locPts(){const I=P.info,u=unitName(),sp=bpPos('sp'),bp=bpPos('bp'),nm=(
     +nm('bpn','loc_bpn',-bp[1])+nm('bpe','loc_bpe',bp[0])+`<div class="fr"><label for="lc_cref">${t('loc_cref')}</label><select id="lc_cref" data-lc="cref"><option value="sp">${t('bp_sp')}</option><option value="bp"${I.cref==='bp'?' selected':''}>${t('bp_bp')}</option></select></div><p class="note">${t('loc_pts_note')}</p>`}
 /* ===== 75 update: Check for Updates.  The page knows its own build; the newest one published is written beside the page (its database, meta/release) at every release.
    A newer build there means this window still runs an older page: reloading it brings the new one.  The work is kept: it is saved before the reload. */
-const V1_BUILD=1423,V1_NAME='V1.1413';window.PENUM_VER=V1_NAME;// the feedback box sends it
+const V1_BUILD=1424,V1_NAME='V1.1414';window.PENUM_VER=V1_NAME;// the feedback box sends it
 async function checkUpdate(){toast(t('up_check'),2500);let db=null;try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
   const box=(msg,more,go)=>openDlg(t('a_update'),`<p>${msg}</p>`+(more?`<p class="note">${more}</p>`:''),(go?`<button class="btn primary" data-up="go">${t('up_go')}</button>`:'')+`<button class="btn" data-close="1">${t('close')}</button>`,{click(e){if(e.target.dataset.up==='go'){try{saveNow()}catch(x){}location.reload()}}});
   if(!db){box(t('up_na',V1_NAME),t('up_na2'));return}
@@ -83696,6 +83696,74 @@ Object.assign(STR,{rbo_h1413:['ปัดเศษแยกตามขนาด�
   rbo_note1413:['ขนาดเหล็กที่ต้องปัดต่างจากโครงการ เช่น เหล็กปลอกปัดทีละ 5 มม. เหล็กใหญ่ปัดขึ้นทีละ 50 มม. แบบ Rounding Overrides ของ Bar Type ใน Revit ช่อง “ตามโครงการ” ใช้ค่าด้านบน',
     'A bar size that rounds differently from the project, such as ties to 5 mm or large bars up to 50 mm, as a Revit Bar Type\'s Rounding Overrides; "Project" keeps the settings above.']});
 
+/* ===== 1414 Brace ends attached to columns (V1.1414; Revit: a brace end placed on a column is attached to it, as a kicker brace is: Properties › Start / End
+   Attachment Type Distance or Ratio, the Distance or Ratio, measured from the column's base or its top).  V1.566 attached brace ends to beams only; an end on a
+   column was left free.  Now a new brace whose end lies inside a column (within its outline in plan and between its base and its top, not at either: there
+   the brace meets the joint) is attached to it: the end goes to the column's centre line and keeps its height on the column when the column moves, turns, is
+   made taller or shorter or has its levels changed, and slides up or down it when moved along it; moved off the column it lets go (onto another column: it
+   holds that one), and a deleted column lets go of it.  Properties give each end attached to a column the column, its Attachment Type, its Distance (mm)
+   or Ratio (0 to 1) and whether it is measured from the base or the top; Type Detached lets go.  Copies of a brace and its column keep the attachment;
+   schedules have it.  Slanted columns are left out. */
+/* e.bc1414 [start, end]: null or {c: column id, t:'d'|'r', v: mm or ratio, r: 0 from the base | 1 from the top, p: [x,y,z] where the end was put,
+   g: [x, y, z0, z1] of the column then} */
+const bc1414Of=(e,k)=>{const a=e&&e.cat==='beam'&&e.use==='brace'&&Array.isArray(e.bc1414)?e.bc1414[k?1:0]:null;return a&&typeof a==='object'&&a.c!=null?a:null};
+/* the centre line of an upright column: {x, y, z0, z1, H}; null for a slanted one or none */
+function bc1414Line(Q,c){if(!c||c.cat!=='column'||slOn(c)||!isFinite(c.x)||!isFinite(c.y))return null;const z=zRange(Q,c),H=z[1]-z[0];return H>1?{x:c.x,y:c.y,z0:z[0],z1:z[1],H}:null}
+const bc1414G=S=>S?[S.x,S.y,S.z0,S.z1].map(x=>Math.round(x*10)/10):null;
+/* the height of an attachment on the column */
+function bc1414Z(a,S){const v=+a.v||0;let u=a.t==='r'?v*S.H:v;u=clamp(u,0,S.H);return a.r?S.z1-u:S.z0+u}
+/* the value of an attachment at height z */
+function bc1414V(t,r,z,S){const u=clamp(r?S.z1-z:z-S.z0,0,S.H);return t==='r'?Math.round(u/S.H*1e4)/1e4:Math.round(u*10)/10}
+/* is a point inside a column, between (not at) its base and its top */
+function bc1414In(Q,c,p){const S=bc1414Line(Q,c);if(!S||p[2]<=S.z0+1||p[2]>=S.z1-1)return null;let lp=null;try{lp=columnLoop(Q,c)}catch(_){}return lp&&lp.length>=3&&inPoly(p[0],p[1],lp)?S:null}
+/* the column a brace end lies in, if any: {c, S} */
+function bc1414Find(Q,p){for(const c of Q.els){if(c.cat!=='column')continue;const S=bc1414In(Q,c,p);if(S)return{c,S}}return null}
+const bc1414New=(f,p)=>{const z=clamp(p[2],f.S.z0,f.S.z1);return{c:f.c.id,t:'d',v:Math.round((z-f.S.z0)*10)/10,r:0,p:[f.S.x,f.S.y,z].map(x=>Math.round(x*10)/10),g:bc1414G(f.S)}};
+function bc1414Tidy(e){if(Array.isArray(e.bc1414)&&!e.bc1414[0]&&!e.bc1414[1])delete e.bc1414}
+/* a new brace: each end that is not on a beam and lies inside a column is attached to the column, on its centre line */
+XN.push(s0=>{for(const e of P.els){if(e.id<s0||e.cat!=='beam'||e.use!=='brace'||e.bow||Array.isArray(e.bc1414))continue;const A=[null,null];          // a copy keeps what it holds
+  for(const k of [0,1]){if(ba566Of(e,k))continue;const p=ba566End(P,e,k),f=bc1414Find(P,p);if(!f)continue;A[k]=bc1414New(f,p);ba566Put(P,e,k,A[k].p);A[k].p=ba566End(P,e,k)}
+  if(A[0]||A[1])e.bc1414=A;else delete e.bc1414}});
+/* after every change: an attached end follows its column, slides along it when moved up or down it, lets go when moved off it or when the column is gone */
+XD.push(()=>{let ch=false;const R=x=>Math.round(x*10)/10;for(const e of P.els){if(e.cat!=='beam'||e.use!=='brace'||!Array.isArray(e.bc1414))continue;
+  for(const k of [0,1]){const a=bc1414Of(e,k);if(!a||ba566Of(e,k)){if(e.bc1414[k]){e.bc1414[k]=null;ch=true}continue}
+    const c=IDX.get(a.c),S=bc1414Line(P,c),cur=ba566End(P,e,k);
+    if(!S){e.bc1414[k]=null;ch=true;continue}          // the column is gone, slanted or no column: the end stays where it is
+    const G=bc1414G(S),comp=[S.x,S.y,bc1414Z(a,S)];
+    if(ba566Near(cur,comp,0.5)){if(!ba566Near(a.p,cur,0.05)||String(a.g)!==String(G)){a.p=cur.map(R);a.g=G;ch=true}continue}
+    if(!ba566Near(cur,a.p,0.5)){          // the brace end was moved: up or down the column it slides, off it it lets go (onto another column it holds that one)
+      const S2=bc1414In(P,c,cur);
+      if(S2){a.v=bc1414V(a.t,a.r,cur[2],S);ba566Put(P,e,k,[S.x,S.y,cur[2]]);a.p=ba566End(P,e,k);a.g=G}
+      else{const f=bc1414Find(P,cur);if(f&&f.c!==c){e.bc1414[k]=bc1414New(f,cur);ba566Put(P,e,k,e.bc1414[k].p);e.bc1414[k].p=ba566End(P,e,k)}else e.bc1414[k]=null}ch=true;continue}
+    ba566Put(P,e,k,comp);a.p=ba566End(P,e,k).map(R);a.g=G;ch=true}          // the column moved, turned or changed height: the end goes with its place on it
+  bc1414Tidy(e)}return ch});
+/* copies of a brace and its column: the copy of the brace holds the copy of the column */
+{const f0=cloneIds;cloneIds=function(ids){const out=f0.apply(this,arguments),M=CLMAP;if(M)for(const id of out){const c=IDX.get(id);if(!c||!Array.isArray(c.bc1414))continue;for(const a of c.bc1414)if(a&&M.has(a.c))a.c=M.get(a.c)}return out}}
+/* ---- Properties of braces attached to columns: after Structural Usage ---- */
+function bc1414Rows(els){const R=[];for(const k of [0,1]){if(!els.every(x=>bc1414Of(x,k)))continue;const s=k?'e':'s',V=f=>{const a=f(els[0]);return els.every(x=>f(x)===a)?a:''},A=x=>bc1414Of(x,k),T=V(x=>A(x).t==='r'?'r':'d');
+    R.push(PR.ro('p_bc1414h'+s,(()=>{const h=V(x=>A(x).c),c=h===''?null:IDX.get(h);return c?((typ(P,c)||{}).name||t('cat_column'))+(c.mark?' ('+c.mark+')':''):t('varies')})()));
+    R.push(PR.sel('bc1414t'+s,'p_ba566t'+s,T,[['d',t('ba566_d')],['r',t('ba566_r')],['n',t('ba566_n')]]));
+    if(T==='d')R.push(PR.num('bc1414v'+s,'p_ba566d'+s,V(x=>A(x).v),t('u_mm'),'step="10" min="0"'));else if(T==='r')R.push(PR.num('bc1414v'+s,'p_ba566r'+s,V(x=>A(x).v),'','step="0.05" min="0" max="1"'));
+    R.push(PR.sel('bc1414r'+s,'p_ba566f'+s,V(x=>A(x).r?1:0),[[0,t('bc1414_fb')],[1,t('bc1414_ft')]]))}return R.join('')}
+{const f0=catRows;catRows=(cat,els,isNew)=>{const h=f0(cat,els,isNew);if(cat!=='beam'||isNew||!els.length||!els.every(x=>x.use==='brace'))return h;const R=bc1414Rows(els);if(!R)return h;
+  const m=/<div class="pr"><label for="p_use">[\s\S]*?<\/div><\/div>/.exec(h);if(m){const j=m.index+m[0].length;return h.slice(0,j)+R+h.slice(j)}return h+R}}
+XF.push((cat,o,key,raw)=>{const m=/^bc1414(t|v|r)(s|e)$/.exec(key);if(cat!=='beam'||!m)return false;const k=m[2]==='e'?1:0,a=bc1414Of(o,k);if(!a)return true;
+  const S=bc1414Line(P,IDX.get(a.c));if(!S)return true;const z=bc1414Z(a,S);
+  if(m[1]==='t'){if(raw==='n'){o.bc1414[k]=null;bc1414Tidy(o);return true}const t=raw==='r'?'r':'d';if(t!==a.t){a.t=t;a.v=bc1414V(t,a.r,z,S)}return true}
+  if(m[1]==='r'){const r=raw==='1'||raw===1?1:0;if(r!==(a.r?1:0)){a.r=r;a.v=bc1414V(a.t,r,z,S)}return true}
+  const v=parseFloat(raw);if(!isFinite(v))return true;a.v=a.t==='r'?Math.round(clamp(v,0,1)*1e4)/1e4:Math.round(clamp(v,0,S.H)*10)/10;return true});
+XC.push(()=>{for(const e of P.els){if(e.cat!=='beam'||!('bc1414' in e))continue;if(e.use!=='brace'||!Array.isArray(e.bc1414)){delete e.bc1414;continue}
+  e.bc1414=[0,1].map(k=>{const a=e.bc1414[k];if(!a||typeof a!=='object'||a.c==null||!isFinite(+a.v)||ba566Of(e,k))return null;const t=a.t==='r'?'r':'d',v=t==='r'?clamp(+a.v,0,1):Math.max(0,+a.v);
+    const p=Array.isArray(a.p)&&a.p.length===3&&a.p.every(x=>isFinite(+x))?a.p.map(Number):null,g=Array.isArray(a.g)&&a.g.length===4&&a.g.every(x=>isFinite(+x))?a.g.map(Number):null;
+    return{c:a.c,t,v,r:a.r?1:0,p:p||ba566End(P,e,k),g:g||[0,0,0,0]}});bc1414Tidy(e)}});
+/* ---- schedules ---- */
+{const f0=sfAll;sfAll=(Q,cat,tr)=>{const F=f0(Q,cat,tr);if(cat!=='beam')return F;for(const k of [0,1]){const s=k?'e':'s',A=e=>bc1414Of(e,k);
+    F.push({k:'bc1414h'+s,l:tr('p_bc1414h'+s),g:e=>{const a=A(e),c=a&&IDX.get(a.c);return c?((typ(Q,c)||{}).name||'')+(c.mark?' ('+c.mark+')':''):''},grp:'i'});
+    F.push({k:'bc1414v'+s,l:tr('p_bc1414v'+s),g:e=>{const a=A(e);return a?a.v:''},grp:'i',num:1,dec:2})}return F}}
+Object.assign(STR,{
+  p_bc1414hs:['ปลายเริ่ม ยึดกับเสา','Start Attached to Column'],p_bc1414he:['ปลายสุด ยึดกับเสา','End Attached to Column'],
+  p_bc1414vs:['ปลายเริ่ม ระยะหรือสัดส่วนยึดบนเสา','Start Attachment on Column (Distance or Ratio)'],p_bc1414ve:['ปลายสุด ระยะหรือสัดส่วนยึดบนเสา','End Attachment on Column (Distance or Ratio)'],
+  bc1414_fb:['ฐานของเสา','Base of the column'],bc1414_ft:['ยอดของเสา','Top of the column']});
 /* ===== 75 insulation and lining of ducts and pipes (Revit: Duct Insulation · Duct Lining · Pipe Insulation): the rows of Properties, Add / Edit / Remove =====
    The model side (materials, limits, quantities, the shells in 3D, the lines in plans) is in 10-model.js, 25-sched.js, 22-mepgeom.js and 42-mepdraw.js. */
 const insLabel=k=>t('ins_'+k);
@@ -87371,6 +87439,7 @@ Every pipe type has its [[f_joint]], set in [[type_props]] — it decides what t
 - V1.1411 · เส้นผ่านศูนย์กลางการดัดขอ (Standard Hook Bend Diameter) แบบ Revit: แถวใหม่ในตารางการดัด ค่าตั้งต้นเท่าการดัดมาตรฐาน แก้ได้ทีละขนาด เมื่อเปิดให้ความยาวตัดคิดส่วนโค้ง มุมที่ขอออกจากเหล็กเสริมหลักคิดตามค่านี้ ส่วนเหล็กปลอกยังใช้ค่าดัดปลอก
 - V1.1412 · ชนิดผิวเหล็ก (Deformation: ข้ออ้อย/กลม) แบบ Revit: ตั้งได้ทีละขนาดในหน้าต่าง ความยาวขอเหล็ก เช่น RB12 ชื่อเหล็กในตารางตัดเหล็ก ป้าย BOQ เปลี่ยนตาม และ Material Takeoff นับเหล็กกลมเป็น SR24 เหล็กข้ออ้อยเป็น SD40
 - V1.1413 · ปัดเศษแยกตามขนาดเหล็ก (Rounding Overrides ของ Bar Type) แบบ Revit: ในหน้าต่าง การปัดเศษความยาวเหล็ก ตั้งความยาวตัดและความยาวท่อนของแต่ละขนาดให้ต่างจากโครงการได้ ตารางตัดเหล็ก เบอร์เหล็ก ป้าย รูปดัด และ Material Takeoff ตามนั้น
+- V1.1414 · ค้ำยันยึดกับเสา (Kicker brace) แบบ Revit: ปลายค้ำยันที่วางอยู่ในเสา (ระหว่างฐานกับยอด) ยึดกับเสาที่แนวศูนย์กลาง ย้ายเสา เปลี่ยนความสูงหรือระดับ ปลายค้ำยันตามไป เลื่อนขึ้นลงตามเสาได้ ย้ายออกนอกเสาจึงปล่อย คุณสมบัติตั้งแบบการยึด ระยะ (มม.) หรือสัดส่วน และวัดจากฐานหรือยอดเสา ตารางมีค่านี้
 - V1.362 SA · วิเคราะห์และออกแบบโครงเหล็ก: แท็บวิเคราะห์ › ออกแบบโครงสร้างเหล็ก › วิเคราะห์และตรวจโครงเหล็ก คำนวณคาน ค้ำยัน และเสาเหล็กทั้งโมเดลเป็นโครงข้อแข็ง 3 มิติจากน้ำหนักบรรทุก (Loads) ชุดค่าผสม และจุดรองรับ (Boundary Conditions และปลายที่ชนเสา ผนัง คาน คสล. อัตโนมัติ) รวมน้ำหนักตัวเอง ตรวจ fb/Fb fv/Fv fa/Fa และระยะแอ่นตัว L/360 แบบ ASD ตรวจพุกเคมี รอยเชื่อม เพลทฐาน และสลักเกลียวของ Steel Connection ดูภาพจำลองการแอ่นตัว แสดงอัตราส่วนบนแปลน และออกรายการคำนวณภาษาไทยเป็น PDF ได้ในตัวโปรแกรม
 
 [[p_gutter]] — เลือกหลังคา แล้วติ๊กในแผงคุณสมบัติ: มีรางน้ำ (กว้าง 125 สูง 100 มม.) ตามแนวชายคาทุกด้านที่น้ำไหลลง เห็นใน 3 มิติ รูปด้าน รูปตัด และบอกความยาวรวม · หลังคาเรียบไม่มีรางน้ำ
@@ -88986,6 +89055,7 @@ Area loads that vary across the area — as in Revit: select an area load (on a 
 - V1.1411 · Standard Hook Bend Diameter as in Revit: a row of the Bend Diameters table, the Standard Bend Diameter until a size is typed; with cut lengths following the bends, the corner where a hook leaves a main bar takes its arc, while ties keep the Stirrup/Tie Bend Diameter
 - V1.1412 · Bar Deformation as in Revit (Deformed / Plain per bar size in Rebar Hook Lengths): a plain size is named RB (RB12) in the bar schedule, tags and BOQ, and Material Takeoff counts it as Round bar SR24
 - V1.1413 · Rounding Overrides of bar sizes as in Revit's Bar Type: in Rebar Rounding each size can round its bar length and segment lengths its own way; bar schedule, marks, tags, Bending Details and Material Takeoff follow
+- V1.1414 · Brace ends attached to columns as in Revit (kicker braces): a brace end inside a column, between its base and top, is attached to it on its centre line and follows the column when it moves or changes height or levels; it slides up and down the column and lets go when moved off it; Properties set the Attachment Type, Distance (mm) or Ratio and whether it is measured from the base or the top; schedules list it
 - V1.362 SA · Steel analysis and design: Analyze › Steel Design › Analyze and Check Steel solves the steel beams, braces and columns of the model as a 3D frame under the Loads, load combinations and supports (Boundary Conditions, and ends on concrete columns, walls and beams found by themselves), with their own weight; checks fb/Fb, fv/Fv, fa/Fa and deflection (L/360) by ASD, chemical anchors, welds, base plates and the bolts of Steel Connections; shows the deflected model, the ratios on plans, and makes a Thai or English calculation report PDF inside the program
 
 [[p_gutter]] — select a roof and tick it in Properties: a gutter (125 wide, 100 high) runs along every eave the water runs to, in 3D views, elevations and sections, and its total length is given · a flat roof has none
@@ -95959,6 +96029,13 @@ window.PenumBIM.r790={
   rsep:(lid,x1,y1,x2,y2)=>{let id;edit(()=>{const e=newLineEl('rsep',lid,{x:x1,y:y1},{x:x2,y:y2});P.els.push(e);id=e.id});return id},
   nsp:lid=>spREG790(P,lid).length,nrm:lid=>REG(lid).length
 };
+/* V1.1414 test API: braces attached to columns */
+window.PenumBIM.r1414={of:id=>{const e=IDX.get(id);return e&&e.bc1414?JSON.parse(JSON.stringify(e.bc1414)):null},ba:id=>{const e=IDX.get(id);return e&&e.ba566?JSON.parse(JSON.stringify(e.ba566)):null},
+  end:(id,k)=>{const e=IDX.get(id);return e?ba566End(P,e,k).map(x=>Math.round(x*10)/10):null},
+  brace:(x1,y1,l1,o1,x2,y2,l2,o2,T)=>{let id=null;edit(()=>{const o={id:P.seq++,cat:'beam',type:T,level:l1,x1,y1,x2,y2,use:'brace',off:o1,off2:o2};if(l2!==l1)o.lv2=l2;P.els.push(o);id=o.id});return id},
+  copy:(ids,dx)=>{let out=[];edit(()=>{out=cloneIds(ids);IDX=indexProject(P);for(const id of out){const e=IDX.get(id);if(!e)continue;if(e.cat==='beam'){e.x1+=dx;e.x2+=dx}else e.x+=dx}});return out},
+  set:(id,f)=>edit(()=>{const e=IDX.get(id);Object.assign(e,f)}),
+  sched:flds=>{const S=schedView(P,{id:-1,kind:'schedule',name:'x',sched:'cat',scat:'beam',flds,hidden:[],hiddenCats:[],sp:{}},t);return S.rows.map(r=>[r.id,...S.cols.map(c=>r[c.k])])}};
 /* V1.1413 test API: rebar rounding overrides */
 window.PenumBIM.r1413={rnd:(x,k,d)=>rbRnd291(P,x,k,d),raw:()=>P.rbr1413?JSON.parse(JSON.stringify(P.rbr1413)):null,open:()=>dlgRbr291()};
 /* V1.1412 test API: bar deformation */
