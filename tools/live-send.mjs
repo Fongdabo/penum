@@ -33,6 +33,9 @@ if (app === 'pm') {
   // TORs of these projects (PM 4.99.56, ขาย › TOR): {…, tors:[…]} with t.pj = the project id; their files ride in photos
   // a patch to one quote's notes (PM 4.99.133, 989-live-quote-patch.js): {…, projects:{<id>:{name, qpatch:1}}, qpatch:[{no, terms:[{find, lines}]}]}
   if (Array.isArray(o.qpatch)) extra.qpatch = o.qpatch;
+  // a patch to one project's งวดงาน and contract figures (PM 4.99.151, 989-live-project-patch.js):
+  // {…, projects:{<id>:{name, ppatch:1}}, ppatch:{<id>:{inst:[{no, desc, pct, date, rp}], info:{cv, cvAuto, ret, …}}}}
+  if (o.ppatch && typeof o.ppatch === 'object') extra.ppatch = Object.fromEntries(Object.entries(o.ppatch).filter(([k]) => projects[k]));
   if (Array.isArray(o.tors)) extra.tors = o.tors.filter(t => projects[t.pj]);
   // a patch to a bid sent before (PM 4.93): {…, tpatch:[{id, pj, items:[{g, desc, unit, q0, xp}]}]}, keeps the customer's settings
   if (Array.isArray(o.tpatch)) extra.tpatch = o.tpatch.filter(t => projects[t.pj]);
