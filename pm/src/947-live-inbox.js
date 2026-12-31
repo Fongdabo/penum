@@ -13,6 +13,7 @@ if(window.penumLive){
     // wait while a form is open or someone is typing, so a send never wipes what is on screen
     busy:()=>{const d=$('#dlg'),a=document.activeElement;return !!(d&&d.open)||!!(a&&a.matches&&a.matches('input,textarea,select,[contenteditable]'))},
     apply:(id,data,extra,nm,first)=>{if(!liveWhy()&&data&&data.qpatch&&typeof liveQPatch==='function')return liveQPatch(extra&&extra.qpatch);
+      if(!liveWhy()&&data&&data.ppatch&&typeof livePPatch==='function')return livePPatch(id,extra&&extra.ppatch&&extra.ppatch[id]);// 4.99.151 (989-live-project-patch.js)
       if(liveWhy()||!data||!data.info)return false;
       const p=migrate(JSON.parse(JSON.stringify(data)));p.id=id;
       for(const [k,v] of Object.entries((extra&&extra.photos)||{}))IDB.put(k,v).catch(()=>{});
